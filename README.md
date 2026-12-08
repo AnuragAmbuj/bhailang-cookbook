@@ -1,6 +1,6 @@
 # Bhailang Cookbook
 
-Seven complete, compilable projects written in **Serious Bhailang**, built with
+Nine complete, compilable projects written in **Serious Bhailang**, built with
 the pure-assembly `bhaic` compiler. The goal is not to show toy syntax: it is to
 find out what this language is actually good for by shipping programs that read
 files, parse input, serve HTTP, persist state, and exchange UDP datagrams.
@@ -50,6 +50,8 @@ Run a few:
 | 05 | [`05_http_server`](projects/05_http_server) | Concurrent server, routing, static files, query decoding, fork + reap | `./build/05_http_server 8080 projects/05_http_server/www` |
 | 06 | [`06_rest_todo`](projects/06_rest_todo) | REST CRUD, JSON in/out, file-backed persistence, monotonic IDs | `./build/06_rest_todo 8090 todos.db` |
 | 07 | [`07_udp_metrics`](projects/07_udp_metrics) | UDP datagrams, metric aggregation, sorting, sender/collector modes | `./build/07_udp_metrics help` |
+| 08 | [`08_csv_to_json`](projects/08_csv_to_json) | Quote-aware CSV tokenizer, JSON output, header handling, escaping | `./build/08_csv_to_json data.csv` |
+| 09 | [`09_dns_stub`](projects/09_dns_stub) | Hand-built DNS packets, UDP query/response, name compression | `./build/09_dns_stub help` |
 
 Projects 04 and 05 are designed to test each other: the client is the server's
 first consumer, and the server is the client's first target. Project 06 shows

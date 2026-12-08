@@ -20,7 +20,9 @@ PROJECTS := \
 	04_http_client \
 	05_http_server \
 	06_rest_todo \
-	07_udp_metrics
+	07_udp_metrics \
+	08_csv_to_json \
+	09_dns_stub
 
 BINS := $(addprefix $(BUILD)/,$(PROJECTS))
 

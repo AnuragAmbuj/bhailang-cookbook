@@ -176,6 +176,30 @@ expect_contains "udp datagram count" "received 3 datagram" "$out"
 expect_contains "udp aggregation" "cpu 2 100 50" "$out"
 expect_contains "udp sort descending" "disk 1 90 90" "$out"
 
+# ---------------------------------------------------------------- 08
+echo "== 08_csv_to_json"
+printf 'name,age\nAlice,30\nBob,25\n' > "$TMP/data.csv"
+out=$("$BIN/08_csv_to_json" "$TMP/data.csv")
+expect_contains "csv header object" '"name":"Alice","age":30' "$out"
+out=$("$BIN/08_csv_to_json" --no-header --compact "$TMP/data.csv")
+expect_contains "csv no-header arrays" '[["name","age"],["Alice",30],["Bob",25]]' "$out"
+printf 'a,b\n1,"has, comma and ""q"""\n' > "$TMP/q.csv"
+out=$("$BIN/08_csv_to_json" "$TMP/q.csv")
+expect_contains "csv quoted field" '"has, comma and \"q\""' "$out"
+out=$("$BIN/08_csv_to_json" --text 'x,y\n')
+expect_eq "csv empty data rows" '[]' "$out"
+
+# ---------------------------------------------------------------- 09
+echo "== 09_dns_stub"
+PORT=19954
+"$BIN/09_dns_stub" server "$PORT" 1 >"$TMP/dns.log" 2>&1 &
+DNS_PID=$!
+PIDS="$PIDS $DNS_PID"
+sleep 0.3
+out=$("$BIN/09_dns_stub" client 127.0.0.1 "$PORT" example.com)
+expect_contains "dns resolves" 'example.com -> 192.0.2.55' "$out"
+wait "$DNS_PID" 2>/dev/null || true
+
 # ---------------------------------------------------------------- summary
 echo
 echo "passed: $pass  failed: $fail"

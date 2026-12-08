@@ -1,0 +1,302 @@
+hi bhai
+    // 09 — DNS stub resolver (hand-built packets).
+    //
+    // Builds an RFC 1035 A-record query by hand, sends it over UDP, parses
+    // the response (including 0xC0 name compression), and prints the IP.
+    //
+    // Includes a tiny in-process mock DNS server so the whole flow runs
+    // offline and is testable:
+    //
+    //   ./09_dns_stub server 5353        # mock DNS server (answers 192.0.2.55)
+    //   ./09_dns_stub client 127.0.0.1 5353 example.com
+
+    mangao bhai "udp";
+    mangao bhai "paath";
+
+    kaam bhai append_bytes(b, s: shabd) {
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            buf_push(b, s[i]);
+            i = i + 1;
+        }
+    }
+
+    kaam bhai write_u16(b, off: i64, v: i64) {
+        b[off] = (v >> 8) & 255;
+        b[off + 1] = v & 255;
+    }
+
+    kaam bhai read_u16(s: shabd, off: i64): i64 {
+        wapas bhai (s[off] << 8) | s[off + 1];
+    }
+
+    kaam bhai to_int(s: shabd): i64 {
+        bhai ye hai v = 0;
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c < 48 || c > 57) { wapas bhai v; }
+            v = v * 10 + (c - 48);
+            i = i + 1;
+        }
+        wapas bhai v;
+    }
+
+    kaam bhai find_char(s: shabd, ch: i64, start: i64): i64 {
+        bhai ye hai i = start;
+        jab tak bhai (i < len(s)) {
+            agar bhai (s[i] == ch) { wapas bhai i; }
+            i = i + 1;
+        }
+        wapas bhai -1;
+    }
+
+    kaam bhai encode_name(name: shabd): shabd {
+        bhai ye hai b = buf_new(0);
+        bhai ye hai i = 0;
+        bhai ye hai n = len(name);
+        bhai ye hai label_start = 0;
+        jab tak bhai (i <= n) {
+            agar bhai (i == n || name[i] == 46) {
+                bhai ye hai llen = i - label_start;
+                agar bhai (llen > 0) {
+                    buf_push(b, llen);
+                    bhai ye hai j = label_start;
+                    jab tak bhai (j < i) {
+                        buf_push(b, name[j]);
+                        j = j + 1;
+                    }
+                }
+                label_start = i + 1;
+            }
+            i = i + 1;
+        }
+        buf_push(b, 0);
+        wapas bhai buf_to_str(b);
+    }
+
+    kaam bhai build_query(name: shabd, qid: i64): shabd {
+        bhai ye hai b = buf_new(128);
+        // header
+        write_u16(b, 0, qid);
+        write_u16(b, 2, 0x0100); // standard query, recursion desired
+        write_u16(b, 4, 1); // qdcount
+        write_u16(b, 6, 0);
+        write_u16(b, 8, 0);
+        write_u16(b, 10, 0);
+        bhai ye hai pos = 12;
+        bhai ye hai enc = encode_name(name);
+        bhai ye hai ei = 0;
+        jab tak bhai (ei < len(enc)) {
+            b[pos] = enc[ei];
+            pos = pos + 1;
+            ei = ei + 1;
+        }
+        write_u16(b, pos, 1); pos = pos + 2; // QTYPE A
+        write_u16(b, pos, 1); pos = pos + 2; // QCLASS IN
+        wapas bhai buf_slice_to_str(b, 0, pos);
+    }
+
+    kaam bhai skip_name(pkt: shabd, off: i64): i64 {
+        bhai ye hai i = off;
+        jab tak bhai (i < len(pkt)) {
+            bhai ye hai l = pkt[i];
+            agar bhai (l == 0) {
+                wapas bhai i + 1;
+            }
+            agar bhai ((l & 0xC0) == 0xC0) {
+                wapas bhai i + 2;
+            }
+            i = i + 1 + l;
+        }
+        wapas bhai i;
+    }
+
+    // Read answer IP from response. Returns "" on failure.
+    kaam bhai parse_answer(pkt: shabd): shabd {
+        agar bhai (len(pkt) < 12) {
+            wapas bhai "";
+        }
+        bhai ye hai qd = read_u16(pkt, 4);
+        bhai ye hai an = read_u16(pkt, 6);
+        agar bhai (an < 1) {
+            wapas bhai "";
+        }
+        bhai ye hai off = 12;
+        // skip questions
+        bhai ye hai q = 0;
+        jab tak bhai (q < qd) {
+            off = skip_name(pkt, off);
+            off = off + 4; // qtype + qclass
+            q = q + 1;
+        }
+        // skip to first answer name
+        // parse answers until an A record found
+        bhai ye hai a = 0;
+        jab tak bhai (a < an) {
+            off = skip_name(pkt, off);
+            agar bhai (off + 10 > len(pkt)) {
+                wapas bhai "";
+            }
+            bhai ye hai rtype = read_u16(pkt, off);
+            bhai ye hai rclass = read_u16(pkt, off + 2);
+            // ttl 4 bytes at off+4
+            bhai ye hai rdlen = read_u16(pkt, off + 8);
+            off = off + 10;
+            agar bhai (rtype == 1 && rclass == 1 && rdlen == 4) {
+                wapas bhai "" + pkt[off] + "." + pkt[off+1] + "." + pkt[off+2] + "." + pkt[off+3];
+            }
+            off = off + rdlen;
+            a = a + 1;
+        }
+        wapas bhai "";
+    }
+
+    // ------------------------------------------------------------------
+    // Server (mock DNS)
+    // ------------------------------------------------------------------
+    kaam bhai server(port: i64, want: i64): i64 {
+        bhai ye hai br = udp.bind("0.0.0.0", port);
+        agar bhai (!br.ok) {
+            bol bhai "bind failed:", br.err;
+            wapas bhai 1;
+        }
+        bhai ye hai sock = br.sock;
+        bhai ye hai ignored = sock.set_timeout(5000, 1000);
+        bol bhai "mock dns on 0.0.0.0:" + port;
+        bhai ye hai got = 0;
+        jab tak bhai (got < want) {
+            bhai ye hai rr = sock.lo_se(512);
+            agar bhai (!rr.ok) {
+                bol bhai "recv stopped:", rr.err;
+                bas kar bhai;
+            }
+            got = got + 1;
+            // build response: copy id, set flags, qd=1 an=1
+            bhai ye hai resp = buf_new(512);
+            // id
+            resp[0] = rr.data[0];
+            resp[1] = rr.data[1];
+            // flags 0x8180
+            resp[2] = 0x81;
+            resp[3] = 0x80;
+            // qdcount 1
+            resp[4] = 0; resp[5] = 1;
+            // ancount 1
+            resp[6] = 0; resp[7] = 1;
+            resp[8] = 0; resp[9] = 0;
+            resp[10] = 0; resp[11] = 0;
+            // copy question from request: find end of question
+            bhai ye hai qstart = 12;
+            bhai ye hai qend = skip_name(rr.data, 12);
+            qend = qend + 4; // qtype+qclass
+            bhai ye hai qi = qstart;
+            bhai ye hai rpos = 12;
+            jab tak bhai (qi < qend) {
+                resp[rpos] = rr.data[qi];
+                rpos = rpos + 1;
+                qi = qi + 1;
+            }
+            // answer: pointer to question name (0xC00C), type A, class IN, ttl, rdlen 4, ip 192.0.2.55
+            resp[rpos] = 0xC0; rpos = rpos + 1;
+            resp[rpos] = 0x0C; rpos = rpos + 1;
+            write_u16(resp, rpos, 1); rpos = rpos + 2; // type A
+            write_u16(resp, rpos, 1); rpos = rpos + 2; // class IN
+            // ttl 60
+            resp[rpos]=0; resp[rpos+1]=0; resp[rpos+2]=0; resp[rpos+3]=60; rpos = rpos + 4;
+            write_u16(resp, rpos, 4); rpos = rpos + 2; // rdlen
+            resp[rpos]=192; rpos=rpos+1;
+            resp[rpos]=0; rpos=rpos+1;
+            resp[rpos]=2; rpos=rpos+1;
+            resp[rpos]=55; rpos=rpos+1;
+            bhai ye hai outpkt = buf_slice_to_str(resp, 0, rpos);
+            bhai ye hai sr = sock.bhejo_ko(rr.peer_ip, rr.peer_port, outpkt);
+            agar bhai (!sr.ok) {
+                bol bhai "send failed:", sr.err;
+            }
+        }
+        sock.band();
+        bol bhai "served " + got + " query/queries";
+        wapas bhai 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Client
+    // ------------------------------------------------------------------
+    kaam bhai client(host: shabd, port: i64, name: shabd): i64 {
+        bhai ye hai cr = udp.client();
+        agar bhai (!cr.ok) {
+            bol bhai "socket failed:", cr.err;
+            wapas bhai 1;
+        }
+        bhai ye hai sock = cr.sock;
+        bhai ye hai ignored = sock.set_timeout(3000, 1000);
+        bhai ye hai qid = 0x1234;
+        bhai ye hai qpkt = build_query(name, qid);
+        bhai ye hai sr = sock.bhejo_ko(host, port, qpkt);
+        agar bhai (!sr.ok) {
+            bol bhai "send failed:", sr.err;
+            sock.band();
+            wapas bhai 1;
+        }
+        bhai ye hai rr = sock.lo_se(512);
+        agar bhai (!rr.ok) {
+            bol bhai "recv failed:", rr.err;
+            sock.band();
+            wapas bhai 1;
+        }
+        sock.band();
+        bhai ye hai ip = parse_answer(rr.data);
+        agar bhai (ip == "") {
+            bol bhai "no answer for", name;
+            wapas bhai 1;
+        }
+        bol bhai name, "->", ip;
+        wapas bhai 0;
+    }
+
+    // ------------------------------------------------------------------
+    // CLI
+    // ------------------------------------------------------------------
+    agar bhai (argc() < 2) {
+        bol bhai "usage:";
+        bol bhai "  09_dns_stub server [port] [queries]";
+        bol bhai "  09_dns_stub client [host] [port] name";
+        exit_bhai(2);
+    }
+
+    bhai ye hai mode = argv(1);
+    agar bhai (mode == "server") {
+        bhai ye hai port = 5353;
+        bhai ye hai want = 1;
+        agar bhai (argc() > 2) { port = to_int(argv(2)); }
+        agar bhai (argc() > 3) { want = to_int(argv(3)); }
+        exit_bhai(server(port, want));
+    }
+
+    agar bhai (mode == "client") {
+        bhai ye hai host = "127.0.0.1";
+        bhai ye hai port = 5353;
+        bhai ye hai name = "example.com";
+        agar bhai (argc() == 3) {
+            name = argv(2);
+        } nahi to bhai (argc() == 4) {
+            host = argv(2);
+            port = to_int(argv(3));
+        } nahi to bhai (argc() >= 5) {
+            host = argv(2);
+            port = to_int(argv(3));
+            name = argv(4);
+        }
+        exit_bhai(client(host, port, name));
+    }
+
+    agar bhai (mode == "--help" || mode == "-h" || mode == "help") {
+        bol bhai "server [port] [queries]";
+        bol bhai "client [host] [port] name";
+        exit_bhai(0);
+    }
+
+    bol bhai "unknown mode:", mode;
+    exit_bhai(2);
+bye bhai

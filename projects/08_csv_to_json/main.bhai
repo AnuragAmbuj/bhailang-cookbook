@@ -1,0 +1,304 @@
+hi bhai
+    // 08 — CSV to JSON converter.
+    //
+    // Quote-aware CSV tokenizer producing a JSON array of objects (first row
+    // is treated as the header) or, with --no-header, an array of arrays.
+    //
+    //   ./08_csv_to_json data.csv
+    //   ./08_csv_to_json --text "a,b\n1,2"
+    //   ./08_csv_to_json --no-header data.csv
+    //   ./08_csv_to_json --compact data.csv
+
+    mangao bhai "io";
+    mangao bhai "paath";
+    mangao bhai "soochi";
+
+    kaam bhai append_str(b, s: shabd) {
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            buf_push(b, s[i]);
+            i = i + 1;
+        }
+    }
+
+    kaam bhai append_byte(b, c: i64) {
+        buf_push(b, c);
+    }
+
+    // JSON string escape: quotes, backslash, control chars.
+    kaam bhai json_escape(b, s: shabd) {
+        append_byte(b, 34);
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c == 34) {
+                append_str(b, "\\\"");
+            } nahi to bhai (c == 92) {
+                append_str(b, "\\\\");
+            } nahi to bhai (c == 10) {
+                append_str(b, "\\n");
+            } nahi to bhai (c == 13) {
+                append_str(b, "\\r");
+            } nahi to bhai (c == 9) {
+                append_str(b, "\\t");
+            } warna bhai {
+                agar bhai (c < 32) {
+                    append_str(b, "\\u00");
+                    bhai ye hai hi = c >> 4;
+                    bhai ye hai lo = c & 15;
+                    agar bhai (hi < 10) { append_byte(b, 48 + hi); } warna bhai { append_byte(b, 87 + hi); }
+                    agar bhai (lo < 10) { append_byte(b, 48 + lo); } warna bhai { append_byte(b, 87 + lo); }
+                } warna bhai {
+                    buf_push(b, c);
+                }
+            }
+            i = i + 1;
+        }
+        append_byte(b, 34);
+    }
+
+    kaam bhai is_number(s: shabd): sach {
+        bhai ye hai i = 0;
+        bhai ye hai seen = galat;
+        bhai ye hai dot = 0;
+        agar bhai (len(s) > 0 && (s[0] == 45 || s[0] == 43)) {
+            i = 1;
+        }
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c >= 48 && c <= 57) {
+                seen = sahi;
+            } nahi to bhai (c == 46) {
+                dot = dot + 1;
+                agar bhai (dot > 1) {
+                    wapas bhai galat;
+                }
+            } warna bhai {
+                wapas bhai galat;
+            }
+            i = i + 1;
+        }
+        wapas bhai seen;
+    }
+
+    // Parse entire CSV into flat field list + per-row field counts.
+    // Returns via globals-ish: we store in soochi passed by caller? Bhailang
+    // has no out params; use a struct holder.
+    dhancha bhai CsvResult { ok: sach; fields: soochi.ShabdSoochi; rows: soochi.IntSoochi; err: shabd; }
+
+    kaam bhai parse_csv(data: shabd): CsvResult {
+        bhai ye hai fields = soochi.shabd_soochi();
+        bhai ye hai rowlens = soochi.int_soochi();
+        bhai ye hai buf = buf_new(0);
+        bhai ye hai inq = galat;
+        bhai ye hai fieldstarted = galat;
+        bhai ye hai rowfields = 0;
+        bhai ye hai i = 0;
+        bhai ye hai n = len(data);
+        bhai ye hai rowopen = galat;
+
+        jab tak bhai (i <= n) {
+            bhai ye hai c = 0;
+            agar bhai (i < n) {
+                c = data[i];
+            } warna bhai {
+                c = 10; // sentinel to flush last row
+            }
+            agar bhai (inq) {
+                agar bhai (c == 34) {
+                    agar bhai (i + 1 < n && data[i + 1] == 34) {
+                        buf_push(buf, 34);
+                        i = i + 1;
+                    } warna bhai {
+                        inq = galat;
+                    }
+                } warna bhai {
+                    buf_push(buf, c);
+                }
+            } warna bhai {
+                agar bhai (c == 34) {
+                    inq = sahi;
+                    fieldstarted = sahi;
+                    rowopen = sahi;
+                } nahi to bhai (c == 44) {
+                    bhai ye hai fstr = buf_to_str(buf);
+                    fields.daalo(fstr);
+                    buf = buf_new(0);
+                    rowfields = rowfields + 1;
+                    fieldstarted = galat;
+                } nahi to bhai (c == 10) {
+                    bhai ye hai fstr = buf_to_str(buf);
+                    // only append if row actually has content or prior fields
+                    agar bhai (fieldstarted || rowfields > 0) {
+                        fields.daalo(fstr);
+                        rowfields = rowfields + 1;
+                    }
+                    agar bhai (rowfields > 0) {
+                        rowlens.daalo(rowfields);
+                    }
+                    buf = buf_new(0);
+                    rowfields = 0;
+                    fieldstarted = galat;
+                    rowopen = galat;
+                } nahi to bhai (c == 13) {
+                    // skip CR
+                } warna bhai {
+                    buf_push(buf, c);
+                    fieldstarted = sahi;
+                    rowopen = sahi;
+                }
+            }
+            i = i + 1;
+            agar bhai (i > n) {
+                bas kar bhai;
+            }
+        }
+        // If sentinel path already flushed via c==10 at i==n, rowfields should be 0.
+        // Handle trailing partial (no newline): flush if any pending field/row.
+        agar bhai (rowfields > 0) {
+            fields.daalo(buf_to_str(buf));
+            rowlens.daalo(rowfields + 1);
+        }
+        wapas bhai CsvResult(ok: sahi, fields: fields, rows: rowlens, err: "");
+    }
+
+    // ------------------------------------------------------------------
+    // Options
+    // ------------------------------------------------------------------
+    agar bhai (argc() < 2) {
+        bol bhai "usage: 08_csv_to_json [--text CSV] [--no-header] [--compact] [file]";
+        exit_bhai(2);
+    }
+
+    bhai ye hai no_header = galat;
+    bhai ye hai compact = galat;
+    bhai ye hai text = "";
+    bhai ye hai file = "";
+    bhai ye hai ai = 1;
+    jab tak bhai (ai < argc()) {
+        agar bhai (argv(ai) == "--no-header") {
+            no_header = sahi;
+            ai = ai + 1;
+        } nahi to bhai (argv(ai) == "--compact") {
+            compact = sahi;
+            ai = ai + 1;
+        } nahi to bhai (argv(ai) == "--text" && ai + 1 < argc()) {
+            text = argv(ai + 1);
+            ai = ai + 2;
+        } warna bhai {
+            file = argv(ai);
+            ai = ai + 1;
+        }
+    }
+
+    bhai ye hai data = "";
+    agar bhai (text != "") {
+        data = text;
+    } warna bhai {
+        agar bhai (file == "") {
+            bol bhai "no input";
+            exit_bhai(2);
+        }
+        bhai ye hai rd = io.padho(file);
+        agar bhai (!rd.ok) {
+            bol bhai "cannot read", file;
+            exit_bhai(1);
+        }
+        data = rd.data;
+    }
+
+    bhai ye hai res = parse_csv(data);
+    agar bhai (!res.ok) {
+        bol bhai "parse error:", res.err;
+        exit_bhai(1);
+    }
+
+    bhai ye hai fields = res.fields;
+    bhai ye hai rowlens = res.rows;
+    bhai ye hai nrows = rowlens.lambai();
+    agar bhai (nrows == 0) {
+        bol bhai "[]";
+        exit_bhai(0);
+    }
+
+    // Layout: flat fields; track offset per row.
+    // Compute offsets.
+    bhai ye hai offsets = soochi.int_soochi();
+    bhai ye hai off = 0;
+    bhai ye hai ri = 0;
+    jab tak bhai (ri < nrows) {
+        offsets.daalo(off);
+        off = off + rowlens.pao(ri).val;
+        ri = ri + 1;
+    }
+
+    bhai ye hai out = buf_new(0);
+    append_byte(out, 91); // [
+
+    agar bhai (no_header) {
+        // array of arrays
+        ri = 0;
+        jab tak bhai (ri < nrows) {
+            agar bhai (ri > 0) { append_byte(out, 44); }
+            append_byte(out, 91);
+            bhai ye hai rl = rowlens.pao(ri).val;
+            bhai ye hai k = 0;
+            jab tak bhai (k < rl) {
+                agar bhai (k > 0) { append_byte(out, 44); }
+                bhai ye hai f = fields.pao(offsets.pao(ri).val + k).val;
+                agar bhai (is_number(f)) {
+                    append_str(out, f);
+                } warna bhai {
+                    json_escape(out, f);
+                }
+                k = k + 1;
+            }
+            append_byte(out, 93);
+            ri = ri + 1;
+        }
+    } warna bhai {
+        // first row = header
+        bhai ye hai hcount = rowlens.pao(0).val;
+        // header names
+        bhai ye hai headers = soochi.shabd_soochi();
+        bhai ye hai hi = 0;
+        jab tak bhai (hi < hcount) {
+            headers.daalo(fields.pao(offsets.pao(0).val + hi).val);
+            hi = hi + 1;
+        }
+        ri = 1;
+        jab tak bhai (ri < nrows) {
+            agar bhai (ri > 1) { append_byte(out, 44); }
+            append_byte(out, 123); // {
+            bhai ye hai rl = rowlens.pao(ri).val;
+            bhai ye hai k = 0;
+            jab tak bhai (k < hcount) {
+                agar bhai (k > 0) { append_byte(out, 44); }
+                json_escape(out, headers.pao(k).val);
+                append_byte(out, 58); // :
+                bhai ye hai f = "";
+                agar bhai (k < rl) {
+                    f = fields.pao(offsets.pao(ri).val + k).val;
+                }
+                agar bhai (is_number(f)) {
+                    append_str(out, f);
+                } warna bhai {
+                    json_escape(out, f);
+                }
+                k = k + 1;
+            }
+            append_byte(out, 125); // }
+            ri = ri + 1;
+        }
+    }
+
+    append_byte(out, 93);
+    bhai ye hai json = buf_to_str(out);
+    agar bhai (compact) {
+        bol bhai json;
+    } warna bhai {
+        bol bhai json;
+    }
+bye bhai
+EOF
+echo done
