@@ -128,6 +128,27 @@ Be honest about the edges:
 That rules out large web apps, heavy JSON transformations, and
 high-connection-count concurrent services. It does not rule out focused tools.
 
+## Language constraints we worked within
+
+Serious Bhailang is a small language, and these constraints shaped every
+project in this cookbook:
+
+- **No mutual recursion.** A function must be declared before its first call,
+  so grammars use one self-recursive method (see `01`, `03`).
+- **No closures and no function-visible globals.** State is passed explicitly,
+  usually through a value struct (`khud`).
+- **Structs are value types with a 256-byte limit** and cannot hold buffers or
+  protocols; JSON is validated by walking, not by building a tree.
+- **Hash maps cannot be iterated.** Aggregation uses a map plus parallel
+  `ShabdSoochi` / `IntSoochi` arrays.
+- **Strings are immutable;** builders use `buf_*`.
+- **No TLS or DNS** in the standard library; HTTP is plain TCP over IPv4.
+- **No threads;** concurrency is `fork`, with children reaped via
+  `wait4(WNOHANG)`.
+- **Compiler caps:** source ≤ 1 MiB, ≤ 65,536 tokens, ≤ 256 functions, ≤ 4 MiB
+  generated assembly.
+- **`bhaic` uses fixed temp filenames**, so builds must be serial.
+
 ## Patterns worth stealing
 
 These recur across the projects and are the practical "cookbook" part.
