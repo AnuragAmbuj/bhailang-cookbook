@@ -1,0 +1,7 @@
+{
+  "language": "Bhailang",
+  "compiler": "bhaic",
+  "output": "static x86-64 ELF",
+  "runtime": "none",
+  "modules": ["io", "paath", "soochi", "katara", "naksha", "samuh", "jaal", "tcp", "udp"]
+}

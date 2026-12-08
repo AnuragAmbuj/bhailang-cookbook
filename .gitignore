@@ -1,0 +1,7 @@
+build/
+todos.db
+todos.db.seq
+*.o
+.__bhaic_tmp.*
+a.out
+out.s

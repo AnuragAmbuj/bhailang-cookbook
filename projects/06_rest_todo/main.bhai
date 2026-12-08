@@ -1,0 +1,651 @@
+hi bhai
+    // 06 — Persistent REST todo API.
+    //
+    //   ./06_rest_todo [port] [database-file]
+    //
+    // Endpoints:
+    //   GET    /todos              list all todos
+    //   POST   /todos              create a todo  {"title":"..."}
+    //   GET    /todos/<id>         read one todo
+    //   PUT    /todos/<id>         set done       {"done":true|false}
+    //   PUT    /todos/<id>/done    mark done
+    //   DELETE /todos/<id>         delete one todo
+    //   GET    /health             health check
+    //
+    // Storage is a line-oriented text file:  id|done|title
+    // The server is deliberately single-threaded: each request is fully
+    // handled before the next accept, so a database rewrite can never race.
+    // For a concurrent server see projects/05_http_server.
+
+    mangao bhai "io";
+    mangao bhai "paath";
+    mangao bhai "tcp";
+
+    dhancha bhai Request {
+        ok: sach;
+        method: shabd;
+        target: shabd;
+        path: shabd;
+        query: shabd;
+        headers: shabd;
+        body: shabd;
+        err: shabd;
+    }
+
+    kaam bhai slice(s: shabd, start: i64, count: i64): shabd {
+        bhai ye hai r = paath.kaato(s, start, count);
+        agar bhai (r.ok) {
+            wapas bhai r.data;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai starts_with(s: shabd, prefix: shabd): sach {
+        agar bhai (len(prefix) > len(s)) {
+            wapas bhai galat;
+        }
+        wapas bhai slice(s, 0, len(prefix)) == prefix;
+    }
+
+    kaam bhai ends_with(s: shabd, suffix: shabd): sach {
+        agar bhai (len(suffix) > len(s)) {
+            wapas bhai galat;
+        }
+        wapas bhai slice(s, len(s) - len(suffix), len(suffix)) == suffix;
+    }
+
+    kaam bhai find_char(s: shabd, ch: i64, start: i64): i64 {
+        bhai ye hai i = start;
+        jab tak bhai (i < len(s)) {
+            agar bhai (s[i] == ch) {
+                wapas bhai i;
+            }
+            i = i + 1;
+        }
+        wapas bhai -1;
+    }
+
+    kaam bhai find_seq(s: shabd, needle: shabd, start: i64): i64 {
+        bhai ye hai n = len(needle);
+        bhai ye hai i = start;
+        agar bhai (n == 0) {
+            wapas bhai start;
+        }
+        jab tak bhai (i + n <= len(s)) {
+            agar bhai (slice(s, i, n) == needle) {
+                wapas bhai i;
+            }
+            i = i + 1;
+        }
+        wapas bhai -1;
+    }
+
+    kaam bhai to_int(s: shabd): i64 {
+        bhai ye hai v = 0;
+        bhai ye hai i = 0;
+        bhai ye hai neg = galat;
+        agar bhai (len(s) > 0 && s[0] == 45) {
+            neg = sahi;
+            i = 1;
+        }
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c < 48 || c > 57) {
+                wapas bhai v;
+            }
+            v = v * 10 + (c - 48);
+            i = i + 1;
+        }
+        agar bhai (neg) {
+            wapas bhai 0 - v;
+        }
+        wapas bhai v;
+    }
+
+    kaam bhai lower(s: shabd): shabd {
+        bhai ye hai b = buf_new(0);
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c >= 65 && c <= 90) {
+                c = c + 32;
+            }
+            buf_push(b, c);
+            i = i + 1;
+        }
+        wapas bhai buf_to_str(b);
+    }
+
+    kaam bhai trim(s: shabd): shabd {
+        bhai ye hai a = 0;
+        bhai ye hai z = len(s);
+        jab tak bhai (a < z && (s[a] == 32 || s[a] == 9 || s[a] == 13)) {
+            a = a + 1;
+        }
+        jab tak bhai (z > a && (s[z - 1] == 32 || s[z - 1] == 9 || s[z - 1] == 13)) {
+            z = z - 1;
+        }
+        wapas bhai slice(s, a, z - a);
+    }
+
+    kaam bhai header_value(headers: shabd, name: shabd): shabd {
+        bhai ye hai pos = 0;
+        bhai ye hai n = len(headers);
+        jab tak bhai (pos < n) {
+            bhai ye hai eol = find_char(headers, 10, pos);
+            bhai ye hai stop = n;
+            agar bhai (eol >= 0) {
+                stop = eol;
+            }
+            bhai ye hai line = slice(headers, pos, stop - pos);
+            bhai ye hai colon = find_char(line, 58, 0);
+            agar bhai (colon > 0) {
+                bhai ye hai key = trim(slice(line, 0, colon));
+                agar bhai (lower(key) == lower(name)) {
+                    wapas bhai trim(slice(line, colon + 1, len(line) - colon - 1));
+                }
+            }
+            pos = stop + 1;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai sep(line: shabd, want: i64, delim: i64): shabd {
+        bhai ye hai start = 0;
+        bhai ye hai f = 0;
+        bhai ye hai i = 0;
+        jab tak bhai (i <= len(line)) {
+            agar bhai (i == len(line) || line[i] == delim) {
+                agar bhai (f == want) {
+                    wapas bhai slice(line, start, i - start);
+                }
+                f = f + 1;
+                start = i + 1;
+            }
+            i = i + 1;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai status_text(status: i64): shabd {
+        agar bhai (status == 200) { wapas bhai "OK"; }
+        agar bhai (status == 201) { wapas bhai "Created"; }
+        agar bhai (status == 204) { wapas bhai "No Content"; }
+        agar bhai (status == 400) { wapas bhai "Bad Request"; }
+        agar bhai (status == 404) { wapas bhai "Not Found"; }
+        agar bhai (status == 405) { wapas bhai "Method Not Allowed"; }
+        wapas bhai "Internal Server Error"; }
+
+    kaam bhai send_response(conn: tcp.TcpConn, status: i64, ctype: shabd, body: shabd) {
+        bhai ye hai head = "HTTP/1.1 " + status + " " + status_text(status) + "\r\n";
+        head = head + "Server: bhailang-todo/1.0\r\n";
+        head = head + "Content-Type: " + ctype + "\r\n";
+        head = head + "Content-Length: " + len(body) + "\r\n";
+        head = head + "Connection: close\r\n\r\n";
+        bhai ye hai ignored = conn.bhejo(head);
+        agar bhai (len(body) > 0) {
+            bhai ye hai ignored2 = conn.bhejo(body);
+        }
+    }
+
+    kaam bhai read_request(conn: tcp.TcpConn): Request {
+        bhai ye hai acc = buf_new(0);
+        bhai ye hai header_end = -1;
+        jab tak bhai (sahi) {
+            bhai ye hai rr = conn.lo(4096);
+            agar bhai (!rr.ok) {
+                wapas bhai Request(ok: galat, method: "", target: "", path: "", query: "",
+                                   headers: "", body: "", err: "recv failed");
+            }
+            agar bhai (rr.eof) {
+                bas kar bhai;
+            }
+            bhai ye hai i = 0;
+            jab tak bhai (i < len(rr.data)) {
+                buf_push(acc, rr.data[i]);
+                i = i + 1;
+            }
+            bhai ye hai raw_so_far = buf_to_str(acc);
+            header_end = find_seq(raw_so_far, "\r\n\r\n", 0);
+            agar bhai (header_end >= 0) {
+                bas kar bhai;
+            }
+            agar bhai (len(acc) > 1048576) {
+                bas kar bhai;
+            }
+        }
+        agar bhai (header_end < 0) {
+            wapas bhai Request(ok: galat, method: "", target: "", path: "", query: "",
+                               headers: "", body: "", err: "malformed request");
+        }
+        bhai ye hai raw = buf_to_str(acc);
+        bhai ye hai headers = slice(raw, 0, header_end);
+        bhai ye hai clen = to_int(header_value(headers, "content-length"));
+        bhai ye hai have = len(raw) - header_end - 4;
+        jab tak bhai (have < clen) {
+            bhai ye hai rr = conn.lo(clen - have);
+            agar bhai (!rr.ok || rr.eof) {
+                bas kar bhai;
+            }
+            bhai ye hai i = 0;
+            jab tak bhai (i < len(rr.data)) {
+                buf_push(acc, rr.data[i]);
+                i = i + 1;
+            }
+            raw = buf_to_str(acc);
+            have = len(raw) - header_end - 4;
+        }
+        bhai ye hai body = "";
+        agar bhai (have > 0) {
+            body = slice(raw, header_end + 4, have);
+        }
+        bhai ye hai eol = find_char(headers, 13, 0);
+        agar bhai (eol < 0) { eol = len(headers); }
+        bhai ye hai req_line = slice(headers, 0, eol);
+        bhai ye hai sp1 = find_char(req_line, 32, 0);
+        agar bhai (sp1 <= 0) {
+            wapas bhai Request(ok: galat, method: "", target: "", path: "", query: "",
+                               headers: headers, body: body, err: "malformed request line");
+        }
+        bhai ye hai sp2 = find_char(req_line, 32, sp1 + 1);
+        bhai ye hai method = slice(req_line, 0, sp1);
+        bhai ye hai target = slice(req_line, sp1 + 1, len(req_line) - sp1 - 1);
+        agar bhai (sp2 > sp1) {
+            target = slice(req_line, sp1 + 1, sp2 - sp1 - 1);
+        }
+        bhai ye hai qmark = find_char(target, 63, 0);
+        bhai ye hai path = target;
+        bhai ye hai query = "";
+        agar bhai (qmark >= 0) {
+            path = slice(target, 0, qmark);
+            query = slice(target, qmark + 1, len(target) - qmark - 1);
+        }
+        wapas bhai Request(ok: sahi, method: method, target: target, path: path,
+                           query: query, headers: headers, body: body, err: "");
+    }
+
+    kaam bhai json_escape(s: shabd): shabd {
+        bhai ye hai b = buf_new(0);
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c == 34) {
+                buf_push(b, 92); buf_push(b, 34);
+            } nahi to bhai (c == 92) {
+                buf_push(b, 92); buf_push(b, 92);
+            } nahi to bhai (c == 10) {
+                buf_push(b, 92); buf_push(b, 110);
+            } nahi to bhai (c == 13) {
+                buf_push(b, 92); buf_push(b, 114);
+            } nahi to bhai (c == 9) {
+                buf_push(b, 92); buf_push(b, 116);
+            } warna bhai {
+                buf_push(b, c);
+            }
+            i = i + 1;
+        }
+        wapas bhai buf_to_str(b);
+    }
+
+    // Extract a simple string field from a flat JSON object. Handles the usual
+    // escapes; safe enough for this demo API.
+    kaam bhai json_string_field(body: shabd, key: shabd): shabd {
+        bhai ye hai needle = "\"" + key + "\"";
+        bhai ye hai at = find_seq(body, needle, 0);
+        agar bhai (at < 0) {
+            wapas bhai "";
+        }
+        bhai ye hai i = at + len(needle);
+        jab tak bhai (i < len(body) && (body[i] == 32 || body[i] == 9 || body[i] == 10 || body[i] == 13)) {
+            i = i + 1;
+        }
+        agar bhai (i >= len(body) || body[i] != 58) {
+            wapas bhai "";
+        }
+        i = i + 1;
+        jab tak bhai (i < len(body) && (body[i] == 32 || body[i] == 9 || body[i] == 10 || body[i] == 13)) {
+            i = i + 1;
+        }
+        agar bhai (i >= len(body) || body[i] != 34) {
+            wapas bhai "";
+        }
+        i = i + 1;
+        bhai ye hai out = buf_new(0);
+        jab tak bhai (i < len(body)) {
+            bhai ye hai c = body[i];
+            agar bhai (c == 34) {
+                wapas bhai buf_to_str(out);
+            }
+            agar bhai (c == 92 && i + 1 < len(body)) {
+                bhai ye hai e = body[i + 1];
+                agar bhai (e == 110) { buf_push(out, 10); }
+                nahi to bhai (e == 114) { buf_push(out, 13); }
+                nahi to bhai (e == 116) { buf_push(out, 9); }
+                nahi to bhai (e == 34) { buf_push(out, 34); }
+                nahi to bhai (e == 92) { buf_push(out, 92); }
+                nahi to bhai (e == 47) { buf_push(out, 47); }
+                warna bhai { buf_push(out, e); }
+                i = i + 2;
+            } warna bhai {
+                buf_push(out, c);
+                i = i + 1;
+            }
+        }
+        wapas bhai buf_to_str(out);
+    }
+
+    kaam bhai json_bool_field(body: shabd, key: shabd): i64 {
+        bhai ye hai needle = "\"" + key + "\"";
+        bhai ye hai at = find_seq(body, needle, 0);
+        agar bhai (at < 0) { wapas bhai -1; }
+        bhai ye hai i = at + len(needle);
+        jab tak bhai (i < len(body) && (body[i] == 32 || body[i] == 9 || body[i] == 10 || body[i] == 13)) {
+            i = i + 1;
+        }
+        agar bhai (i >= len(body) || body[i] != 58) { wapas bhai -1; }
+        i = i + 1;
+        jab tak bhai (i < len(body) && (body[i] == 32 || body[i] == 9 || body[i] == 10 || body[i] == 13)) {
+            i = i + 1;
+        }
+        agar bhai (find_seq(body, "true", i) == i) { wapas bhai 1; }
+        agar bhai (find_seq(body, "false", i) == i) { wapas bhai 0; }
+        wapas bhai -1;
+    }
+
+    kaam bhai load_db(path: shabd): shabd {
+        bhai ye hai rd = io.padho(path);
+        agar bhai (rd.ok) {
+            wapas bhai rd.data;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai save_db(path: shabd, data: shabd): sach {
+        bhai ye hai wr = io.likho(path, data);
+        wapas bhai wr.ok;
+    }
+
+    // A sidecar sequence file keeps IDs monotonic even after the newest todo
+    // is deleted; scanning only the current records would reuse that ID.
+    kaam bhai read_seq(path: shabd): i64 {
+        bhai ye hai rd = io.padho(path + ".seq");
+        agar bhai (rd.ok) {
+            wapas bhai to_int(rd.data);
+        }
+        wapas bhai 0;
+    }
+
+    kaam bhai write_seq(path: shabd, next: i64): sach {
+        bhai ye hai wr = io.likho(path + ".seq", "" + next);
+        wapas bhai wr.ok;
+    }
+
+    kaam bhai max_id(data: shabd): i64 {
+        bhai ye hai best = 0;
+        bhai ye hai pos = 0;
+        jab tak bhai (pos <= len(data)) {
+            bhai ye hai nl = find_char(data, 10, pos);
+            bhai ye hai stop = len(data);
+            agar bhai (nl >= 0) { stop = nl; }
+            agar bhai (stop > pos) {
+                bhai ye hai line = slice(data, pos, stop - pos);
+                bhai ye hai id = to_int(sep(line, 0, 124));
+                agar bhai (id > best) { best = id; }
+            }
+            agar bhai (nl < 0) { bas kar bhai; }
+            pos = nl + 1;
+        }
+        wapas bhai best;
+    }
+
+    kaam bhai append_str(b, s: shabd) {
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            buf_push(b, s[i]);
+            i = i + 1;
+        }
+    }
+
+    kaam bhai object_json(id: i64, done: i64, title: shabd): shabd {
+        bhai ye hai d = "false";
+        agar bhai (done != 0) { d = "true"; }
+        wapas bhai "{\"id\":" + id + ",\"done\":" + d + ",\"title\":\"" + json_escape(title) + "\"}";
+    }
+
+    kaam bhai render_all(data: shabd): shabd {
+        bhai ye hai out = buf_new(0);
+        buf_push(out, 91); // '['
+        bhai ye hai first = sahi;
+        bhai ye hai pos = 0;
+        jab tak bhai (pos <= len(data)) {
+            bhai ye hai nl = find_char(data, 10, pos);
+            bhai ye hai stop = len(data);
+            agar bhai (nl >= 0) { stop = nl; }
+            agar bhai (stop > pos) {
+                bhai ye hai line = slice(data, pos, stop - pos);
+                bhai ye hai id = to_int(sep(line, 0, 124));
+                agar bhai (id > 0) {
+                    agar bhai (!first) { buf_push(out, 44); }
+                    append_str(out, object_json(id, to_int(sep(line, 1, 124)), sep(line, 2, 124)));
+                    first = galat;
+                }
+            }
+            agar bhai (nl < 0) { bas kar bhai; }
+            pos = nl + 1;
+        }
+        buf_push(out, 93); // ']'
+        wapas bhai buf_to_str(out);
+    }
+
+    kaam bhai render_one(data: shabd, id: i64): shabd {
+        bhai ye hai pos = 0;
+        jab tak bhai (pos <= len(data)) {
+            bhai ye hai nl = find_char(data, 10, pos);
+            bhai ye hai stop = len(data);
+            agar bhai (nl >= 0) { stop = nl; }
+            agar bhai (stop > pos) {
+                bhai ye hai line = slice(data, pos, stop - pos);
+                agar bhai (to_int(sep(line, 0, 124)) == id) {
+                    wapas bhai object_json(id, to_int(sep(line, 1, 124)), sep(line, 2, 124));
+                }
+            }
+            agar bhai (nl < 0) { bas kar bhai; }
+            pos = nl + 1;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai rebuild_without(data: shabd, id: i64): shabd {
+        bhai ye hai out = buf_new(0);
+        bhai ye hai pos = 0;
+        jab tak bhai (pos <= len(data)) {
+            bhai ye hai nl = find_char(data, 10, pos);
+            bhai ye hai stop = len(data);
+            agar bhai (nl >= 0) { stop = nl; }
+            agar bhai (stop > pos) {
+                bhai ye hai line = slice(data, pos, stop - pos);
+                agar bhai (to_int(sep(line, 0, 124)) != id) {
+                    append_str(out, line);
+                    buf_push(out, 10);
+                }
+            }
+            agar bhai (nl < 0) { bas kar bhai; }
+            pos = nl + 1;
+        }
+        wapas bhai buf_to_str(out);
+    }
+
+    kaam bhai rebuild_done(data: shabd, id: i64, done: i64): shabd {
+        bhai ye hai out = buf_new(0);
+        bhai ye hai pos = 0;
+        jab tak bhai (pos <= len(data)) {
+            bhai ye hai nl = find_char(data, 10, pos);
+            bhai ye hai stop = len(data);
+            agar bhai (nl >= 0) { stop = nl; }
+            agar bhai (stop > pos) {
+                bhai ye hai line = slice(data, pos, stop - pos);
+                bhai ye hai rid = to_int(sep(line, 0, 124));
+                agar bhai (rid == id) {
+                    append_str(out, "" + id);
+                    agar bhai (done != 0) {
+                        append_str(out, "|1|");
+                    } warna bhai {
+                        append_str(out, "|0|");
+                    }
+                    append_str(out, sep(line, 2, 124));
+                    buf_push(out, 10);
+                } warna bhai {
+                    append_str(out, line);
+                    buf_push(out, 10);
+                }
+            }
+            agar bhai (nl < 0) { bas kar bhai; }
+            pos = nl + 1;
+        }
+        wapas bhai buf_to_str(out);
+    }
+
+    kaam bhai clean_title(t: shabd): shabd {
+        bhai ye hai b = buf_new(0);
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(t)) {
+            bhai ye hai c = t[i];
+            agar bhai (c != 10 && c != 13 && c != 124) {
+                buf_push(b, c);
+            }
+            i = i + 1;
+        }
+        wapas bhai buf_to_str(b);
+    }
+
+    kaam bhai handle(conn: tcp.TcpConn, dbpath: shabd): i64 {
+        bhai ye hai r = read_request(conn);
+        bhai ye hai status = 200;
+        agar bhai (!r.ok) {
+            send_response(conn, 400, "application/json", "{\"error\":\"bad request\"}");
+            wapas bhai 400;
+        }
+
+        bhai ye hai data = load_db(dbpath);
+
+        agar bhai (r.path == "/health") {
+            send_response(conn, 200, "application/json", "{\"status\":\"ok\",\"todos\":" + render_all(data) + "}");
+        } nahi to bhai (r.path == "/") {
+            bhai ye hai body = "Bhailang todo API\n\nGET /todos\nPOST /todos {\"title\":\"...\"}\n" +
+                               "GET /todos/<id>\nPUT /todos/<id> {\"done\":true}\n" +
+                               "DELETE /todos/<id>\n";
+            send_response(conn, 200, "text/plain; charset=utf-8", body);
+        } nahi to bhai (r.path == "/todos") {
+            agar bhai (r.method == "GET") {
+                send_response(conn, 200, "application/json", render_all(data));
+            } nahi to bhai (r.method == "POST") {
+                bhai ye hai title = clean_title(json_string_field(r.body, "title"));
+                agar bhai (len(title) == 0) {
+                    status = 400;
+                    send_response(conn, status, "application/json", "{\"error\":\"title is required\"}");
+                } warna bhai {
+                    bhai ye hai id = max_id(data) + 1;
+                    bhai ye hai seq = read_seq(dbpath);
+                    agar bhai (seq > id) {
+                        id = seq;
+                    }
+                    bhai ye hai record = "" + id + "|0|" + title + "\n";
+                    agar bhai (!save_db(dbpath, data + record)) {
+                        status = 500;
+                        send_response(conn, status, "application/json", "{\"error\":\"write failed\"}");
+                    } warna bhai {
+                        bhai ye hai ignored = write_seq(dbpath, id + 1);
+                        status = 201;
+                        send_response(conn, 201, "application/json", object_json(id, 0, title));
+                    }
+                }
+            } warna bhai {
+                status = 405;
+                send_response(conn, status, "application/json", "{\"error\":\"method not allowed\"}");
+            }
+        } nahi to bhai (starts_with(r.path, "/todos/")) {
+            bhai ye hai rest = slice(r.path, 7, len(r.path) - 7);
+            bhai ye hai mark_done = galat;
+            agar bhai (ends_with(rest, "/done")) {
+                rest = slice(rest, 0, len(rest) - 5);
+                mark_done = sahi;
+            }
+            bhai ye hai id = to_int(rest);
+            bhai ye hai existing = render_one(data, id);
+            agar bhai (id <= 0 || existing == "") {
+                status = 404;
+                send_response(conn, status, "application/json", "{\"error\":\"not found\"}");
+            } nahi to bhai (r.method == "GET") {
+                send_response(conn, 200, "application/json", existing);
+            } nahi to bhai (r.method == "DELETE") {
+                agar bhai (save_db(dbpath, rebuild_without(data, id))) {
+                    status = 204;
+                    send_response(conn, 204, "application/json", "");
+                } warna bhai {
+                    status = 500;
+                    send_response(conn, 500, "application/json", "{\"error\":\"write failed\"}");
+                }
+            } nahi to bhai (r.method == "PUT") {
+                bhai ye hai done = 1;
+                agar bhai (!mark_done) {
+                    bhai ye hai parsed = json_bool_field(r.body, "done");
+                    agar bhai (parsed < 0) {
+                        status = 400;
+                        send_response(conn, status, "application/json", "{\"error\":\"done is required\"}");
+                        bol bhai r.method, r.target, status;
+                        wapas bhai status;
+                    }
+                    done = parsed;
+                }
+                agar bhai (save_db(dbpath, rebuild_done(data, id, done))) {
+                    bhai ye hai title_out = json_string_field(existing, "title");
+                    send_response(conn, 200, "application/json", object_json(id, done, title_out));
+                } warna bhai {
+                    status = 500;
+                    send_response(conn, 500, "application/json", "{\"error\":\"write failed\"}");
+                }
+            } warna bhai {
+                status = 405;
+                send_response(conn, status, "application/json", "{\"error\":\"method not allowed\"}");
+            }
+        } warna bhai {
+            status = 404;
+            send_response(conn, status, "application/json", "{\"error\":\"not found\"}");
+        }
+
+        bol bhai r.method, r.target, status;
+        wapas bhai status;
+    }
+
+    // ------------------------------------------------------------------
+    // Main
+    // ------------------------------------------------------------------
+    bhai ye hai port = 8090;
+    bhai ye hai dbpath = "todos.db";
+    agar bhai (argc() > 1) { port = to_int(argv(1)); }
+    agar bhai (argc() > 2) { dbpath = argv(2); }
+
+    bhai ye hai lr = tcp.listen("0.0.0.0", port, 16);
+    agar bhai (!lr.ok) {
+        bol bhai "listen failed:", lr.err;
+        exit_bhai(1);
+    }
+    bhai ye hai srv = lr.server;
+    bhai ye hai initial = load_db(dbpath);
+    bol bhai "todo api on http://127.0.0.1:" + port + " database=" + dbpath + " records=" + len(initial);
+
+    jab tak bhai (sahi) {
+        bhai ye hai ar = srv.accept();
+        agar bhai (!ar.ok) {
+            agar bhai (ar.err == 4) {
+                agla dekh bhai;
+            }
+            bol bhai "accept failed:", ar.err;
+            bas kar bhai;
+        }
+        bhai ye hai conn = ar.conn;
+        bhai ye hai ignored = conn.set_timeout(5000, 5000);
+        bhai ye hai at = handle(conn, dbpath);
+        conn.band();
+    }
+bye bhai

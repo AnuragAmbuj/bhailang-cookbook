@@ -1,0 +1,291 @@
+hi bhai
+    // 07 — UDP metrics collector with an embedded load generator.
+    //
+    //   ./07_udp_metrics collector [port] [datagrams]
+    //   ./07_udp_metrics sender    [host] [port]
+    //   ./07_udp_metrics sender    [host] [port] name=value [name=value ...]
+    //
+    // Datagram format:  metric_name:integer_value
+    // The collector aggregates sum/count per metric, then prints a
+    // descending report. It exits after receiving the requested number of
+    // datagrams (default 6) or after a receive timeout.
+    //
+    // UDP is fire-and-forget: this is a metrics sink, not a reliable queue.
+
+    mangao bhai "soochi";
+    mangao bhai "naksha";
+    mangao bhai "udp";
+
+    // Local substring helper (paath is not imported here on purpose: the
+    // project shows how little is needed when you only walk bytes).
+    dhancha bhai Cut { ok: sach; data: shabd; }
+    kaam bhai paath_kaato(s: shabd, start: i64, count: i64): Cut {
+        agar bhai (start < 0 || count < 0 || start + count > len(s)) {
+            wapas bhai Cut(ok: galat, data: "");
+        }
+        bhai ye hai b = buf_new(count);
+        bhai ye hai i = 0;
+        jab tak bhai (i < count) {
+            b[i] = s[start + i];
+            i = i + 1;
+        }
+        wapas bhai Cut(ok: sahi, data: buf_to_str(b));
+    }
+
+    kaam bhai slice(s: shabd, start: i64, count: i64): shabd {
+        bhai ye hai r = paath_kaato(s, start, count);
+        agar bhai (r.ok) {
+            wapas bhai r.data;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai find_char(s: shabd, ch: i64, start: i64): i64 {
+        bhai ye hai i = start;
+        jab tak bhai (i < len(s)) {
+            agar bhai (s[i] == ch) {
+                wapas bhai i;
+            }
+            i = i + 1;
+        }
+        wapas bhai -1;
+    }
+
+    kaam bhai trim(s: shabd): shabd {
+        bhai ye hai a = 0;
+        bhai ye hai z = len(s);
+        jab tak bhai (a < z && (s[a] == 32 || s[a] == 9 || s[a] == 10 || s[a] == 13)) {
+            a = a + 1;
+        }
+        jab tak bhai (z > a && (s[z - 1] == 32 || s[z - 1] == 9 || s[z - 1] == 10 || s[z - 1] == 13)) {
+            z = z - 1;
+        }
+        wapas bhai slice(s, a, z - a);
+    }
+
+    kaam bhai to_int(s: shabd): i64 {
+        bhai ye hai v = 0;
+        bhai ye hai i = 0;
+        bhai ye hai neg = galat;
+        bhai ye hai seen = galat;
+        agar bhai (len(s) > 0 && s[0] == 45) {
+            neg = sahi;
+            i = 1;
+        }
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c < 48 || c > 57) {
+                wapas bhai v;
+            }
+            v = v * 10 + (c - 48);
+            seen = sahi;
+            i = i + 1;
+        }
+        agar bhai (neg) {
+            wapas bhai 0 - v;
+        }
+        wapas bhai v;
+    }
+
+    // ------------------------------------------------------------------
+    // Collector
+    // ------------------------------------------------------------------
+    kaam bhai collector(port: i64, want: i64): i64 {
+        bhai ye hai br = udp.bind("0.0.0.0", port);
+        agar bhai (!br.ok) {
+            bol bhai "udp bind failed:", br.err;
+            wapas bhai 1;
+        }
+        bhai ye hai sock = br.sock;
+        bhai ye hai ignored = sock.set_timeout(3000, 1000);
+        bol bhai "udp collector on 0.0.0.0:" + port + " waiting for " + want + " datagrams";
+
+        bhai ye hai names = soochi.shabd_soochi();
+        bhai ye hai sums = soochi.int_soochi();
+        bhai ye hai counts = soochi.int_soochi();
+        bhai ye hai index = naksha.shabd_int_naksha();
+
+        bhai ye hai got = 0;
+        jab tak bhai (got < want) {
+            bhai ye hai rr = sock.lo_se(512);
+            agar bhai (!rr.ok) {
+                bol bhai "receive stopped after error:", rr.err;
+                bas kar bhai;
+            }
+            got = got + 1;
+
+            bhai ye hai data = trim(rr.data);
+            bhai ye hai colon = find_char(data, 58, 0);
+            agar bhai (colon > 0) {
+                bhai ye hai name = trim(slice(data, 0, colon));
+                bhai ye hai value = to_int(trim(slice(data, colon + 1, len(data) - colon - 1)));
+                bhai ye hai hit = index.pao(name);
+                agar bhai (hit.ok) {
+                    bhai ye hai at = hit.val;
+                    sums.rakho(at, sums.pao(at).val + value);
+                    counts.rakho(at, counts.pao(at).val + 1);
+                } warna bhai {
+                    bhai ye hai at = names.lambai();
+                    names.daalo(name);
+                    sums.daalo(value);
+                    counts.daalo(1);
+                    index.rakho(name, at);
+                }
+            } warna bhai {
+                bol bhai "ignoring datagram without ':':", rr.peer_ip, rr.peer_port;
+            }
+        }
+        sock.band();
+
+        // Sort by sum descending (selection sort; report sizes are tiny).
+        bhai ye hai n = names.lambai();
+        bhai ye hai a = 0;
+        jab tak bhai (a < n) {
+            bhai ye hai best = a;
+            bhai ye hai j = a + 1;
+            jab tak bhai (j < n) {
+                agar bhai (sums.pao(j).val > sums.pao(best).val) {
+                    best = j;
+                }
+                j = j + 1;
+            }
+            agar bhai (best != a) {
+                bhai ye hai tn = names.pao(a).val;
+                bhai ye hai ts = sums.pao(a).val;
+                bhai ye hai tc = counts.pao(a).val;
+                names.rakho(a, names.pao(best).val);
+                sums.rakho(a, sums.pao(best).val);
+                counts.rakho(a, counts.pao(best).val);
+                names.rakho(best, tn);
+                sums.rakho(best, ts);
+                counts.rakho(best, tc);
+            }
+            a = a + 1;
+        }
+
+        bol bhai "received " + got + " datagram(s), " + n + " metric(s)";
+        bol bhai "metric           count      sum      avg";
+        bhai ye hai k = 0;
+        jab tak bhai (k < n) {
+            bhai ye hai c = counts.pao(k).val;
+            bhai ye hai sum = sums.pao(k).val;
+            bhai ye hai avg = 0;
+            agar bhai (c > 0) {
+                avg = sum / c;
+            }
+            bol bhai names.pao(k).val, c, sum, avg;
+            k = k + 1;
+        }
+        wapas bhai 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Sender
+    // ------------------------------------------------------------------
+    kaam bhai sender(host: shabd, port: i64, extra_start: i64): i64 {
+        bhai ye hai cr = udp.client();
+        agar bhai (!cr.ok) {
+            bol bhai "udp socket failed:", cr.err;
+            wapas bhai 1;
+        }
+        bhai ye hai sock = cr.sock;
+
+        bhai ye hai sent = 0;
+        bhai ye hai ai = extra_start;
+        agar bhai (ai < argc()) {
+            jab tak bhai (ai < argc()) {
+                bhai ye hai kv = argv(ai);
+                bhai ye hai eq = find_char(kv, 61, 0);
+                agar bhai (eq <= 0) {
+                    bol bhai "ignoring malformed metric:", kv, "(expected name=value)";
+                } warna bhai {
+                    bhai ye hai payload = slice(kv, 0, eq) + ":" + slice(kv, eq + 1, len(kv) - eq - 1);
+                    bhai ye hai sr = sock.bhejo_ko(host, port, payload);
+                    agar bhai (sr.ok) {
+                        bol bhai "sent", payload;
+                        sent = sent + 1;
+                    } warna bhai {
+                        bol bhai "send failed:", sr.err;
+                    }
+                }
+                ai = ai + 1;
+            }
+        } warna bhai {
+            bhai ye hai samples = soochi.shabd_soochi();
+            samples.daalo("requests:10");
+            samples.daalo("requests:5");
+            samples.daalo("errors:2");
+            samples.daalo("latency_ms:120");
+            samples.daalo("requests:7");
+            samples.daalo("errors:1");
+            bhai ye hai i = 0;
+            jab tak bhai (i < samples.lambai()) {
+                bhai ye hai payload = samples.pao(i).val;
+                bhai ye hai sr = sock.bhejo_ko(host, port, payload);
+                agar bhai (sr.ok) {
+                    bol bhai "sent", payload;
+                    sent = sent + 1;
+                } warna bhai {
+                    bol bhai "send failed:", sr.err;
+                }
+                i = i + 1;
+            }
+        }
+        sock.band();
+        bol bhai "sent " + sent + " datagram(s) to " + host + ":" + port;
+        wapas bhai 0;
+    }
+
+    // ------------------------------------------------------------------
+    // CLI
+    // ------------------------------------------------------------------
+    agar bhai (argc() < 2) {
+        bol bhai "usage:";
+        bol bhai "  07_udp_metrics collector [port] [datagrams]";
+        bol bhai "  07_udp_metrics sender    [host] [port] [name=value ...]";
+        exit_bhai(2);
+    }
+
+    bhai ye hai mode = argv(1);
+
+    agar bhai (mode == "collector" || mode == "collect" || mode == "server") {
+        bhai ye hai port = 9999;
+        bhai ye hai want = 6;
+        agar bhai (argc() > 2) { port = to_int(argv(2)); }
+        agar bhai (argc() > 3) { want = to_int(argv(3)); }
+        agar bhai (port <= 0 || port > 65535) {
+            bol bhai "invalid port";
+            exit_bhai(2);
+        }
+        agar bhai (want <= 0) {
+            bol bhai "datagram count must be positive";
+            exit_bhai(2);
+        }
+        exit_bhai(collector(port, want));
+    }
+
+    agar bhai (mode == "sender" || mode == "send" || mode == "client") {
+        bhai ye hai host = "127.0.0.1";
+        bhai ye hai port = 9999;
+        bhai ye hai extra_start = 2;
+        agar bhai (argc() > 2 && find_char(argv(2), 61, 0) < 0) {
+            host = argv(2);
+            extra_start = 3;
+        }
+        agar bhai (argc() > 3 && find_char(argv(3), 61, 0) < 0 && extra_start == 3) {
+            port = to_int(argv(3));
+            extra_start = 4;
+        }
+        exit_bhai(sender(host, port, extra_start));
+    }
+
+    agar bhai (mode == "--help" || mode == "-h" || mode == "help") {
+        bol bhai "collector [port] [datagrams]  aggregate name:value datagrams";
+        bol bhai "sender [host] [port] [name=value ...]";
+        exit_bhai(0);
+    }
+
+    bol bhai "unknown mode:", mode;
+    bol bhai "try: 07_udp_metrics help";
+    exit_bhai(2);
+bye bhai

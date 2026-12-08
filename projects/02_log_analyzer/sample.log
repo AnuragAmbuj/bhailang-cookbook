@@ -1,0 +1,7 @@
+INFO 10.0.0.1 GET /api/users 200
+WARN 10.0.0.2 GET /api/users 200
+ERROR 10.0.0.3 POST /api/orders 500
+INFO 10.0.0.4 GET /health 200
+DEBUG 10.0.0.5 GET /health 200
+ERROR 10.0.0.6 DELETE /api/users/7 404
+INFO 10.0.0.7 GET /api/orders 201

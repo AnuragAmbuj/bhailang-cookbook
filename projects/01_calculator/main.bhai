@@ -1,0 +1,214 @@
+hi bhai
+    // 01 — Recursive-descent expression calculator.
+    //
+    // Grammar:
+    //   expr    := term { ("+" | "-") term }
+    //   term    := unary { ("*" | "/" | "%") unary }
+    //   unary   := ("+" | "-") unary | power
+    //   power   := primary [ "^" unary ]        (right associative)
+    //   primary := number | "(" expr ")"
+    //
+    // The parser is a value struct whose methods advance khud.pos. A direct
+    // method call on the receiver may mutate it, which is what lets recursive
+    // descent share one cursor without globals or references.
+
+    dhancha bhai Parser {
+        src: shabd;
+        pos: i64;
+        err: shabd;
+        errpos: i64;
+    }
+
+    dhancha bhai Calc {
+        ok: sach;
+        value: i64;
+        err: shabd;
+        errpos: i64;
+    }
+
+    kaam bhai Parser.fail(msg: shabd) {
+        agar bhai (khud.err == "") {
+            khud.err = msg;
+            khud.errpos = khud.pos;
+        }
+    }
+
+    kaam bhai Parser.skip() {
+        jab tak bhai (khud.pos < len(khud.src)) {
+            bhai ye hai c = khud.src[khud.pos];
+            agar bhai (c == 32 || c == 9 || c == 10 || c == 13) {
+                khud.pos = khud.pos + 1;
+            } warna bhai {
+                wapas bhai;
+            }
+        }
+    }
+
+    kaam bhai Parser.peek(): i64 {
+        khud.skip();
+        agar bhai (khud.pos >= len(khud.src)) {
+            wapas bhai -1;
+        }
+        wapas bhai khud.src[khud.pos];
+    }
+
+    kaam bhai Parser.number(): i64 {
+        bhai ye hai v = 0;
+        bhai ye hai seen = galat;
+        jab tak bhai (khud.pos < len(khud.src)) {
+            bhai ye hai c = khud.src[khud.pos];
+            agar bhai (c < 48 || c > 57) {
+                wapas bhai v;
+            }
+            v = v * 10 + (c - 48);
+            seen = sahi;
+            khud.pos = khud.pos + 1;
+        }
+        agar bhai (!seen) {
+            khud.fail("expected a number");
+        }
+        wapas bhai v;
+    }
+
+    // Precedence climbing. One self-recursive method handles prefix unary,
+    // parentheses, and every binary operator.
+    //
+    //   + -       10, left
+    //   * / %     20, left
+    //   ^         40, right
+    //
+    // Self-recursion is allowed (fact() in the language docs does it), unlike
+    // mutual recursion between separately declared methods.
+    kaam bhai Parser.parse(min_prec: i64): i64 {
+        bhai ye hai c = khud.peek();
+        bhai ye hai lhs = 0;
+
+        agar bhai (c == 45) {                 // unary '-'
+            khud.pos = khud.pos + 1;
+            lhs = 0 - khud.parse(30);
+        } nahi to bhai (c == 43) {            // unary '+'
+            khud.pos = khud.pos + 1;
+            lhs = khud.parse(30);
+        } nahi to bhai (c == 40) {            // '('
+            khud.pos = khud.pos + 1;
+            lhs = khud.parse(0);
+            agar bhai (khud.err == "") {
+                agar bhai (khud.peek() == 41) {
+                    khud.pos = khud.pos + 1;
+                } warna bhai {
+                    khud.fail("expected closing ')'");
+                }
+            }
+        } nahi to bhai (c >= 48 && c <= 57) {
+            lhs = khud.number();
+        } warna bhai {
+            khud.fail("expected a number or '('");
+        }
+
+        jab tak bhai (khud.err == "") {
+            c = khud.peek();
+            bhai ye hai prec = 0;
+            agar bhai (c == 43 || c == 45) {
+                prec = 10;
+            } nahi to bhai (c == 42 || c == 47 || c == 37) {
+                prec = 20;
+            } nahi to bhai (c == 94) {
+                prec = 40;
+            } warna bhai {
+                wapas bhai lhs;
+            }
+            agar bhai (prec < min_prec) {
+                wapas bhai lhs;
+            }
+            khud.pos = khud.pos + 1;
+            bhai ye hai next_min = prec + 1;
+            agar bhai (c == 94) {              // '^' is right associative
+                next_min = prec;
+            }
+            bhai ye hai rhs = khud.parse(next_min);
+            agar bhai (khud.err != "") {
+                wapas bhai 0;
+            }
+            agar bhai (c == 43) {
+                lhs = lhs + rhs;
+            } nahi to bhai (c == 45) {
+                lhs = lhs - rhs;
+            } nahi to bhai (c == 42) {
+                lhs = lhs * rhs;
+            } nahi to bhai (c == 94) {
+                agar bhai (rhs < 0) {
+                    khud.fail("negative exponent");
+                    wapas bhai 0;
+                }
+                bhai ye hai r = 1;
+                bhai ye hai i = 0;
+                jab tak bhai (i < rhs) {
+                    r = r * lhs;
+                    i = i + 1;
+                }
+                lhs = r;
+            } warna bhai {
+                agar bhai (rhs == 0) {
+                    khud.fail("division by zero");
+                    wapas bhai 0;
+                }
+                agar bhai (c == 47) {
+                    lhs = lhs / rhs;
+                } warna bhai {
+                    lhs = lhs % rhs;
+                }
+            }
+        }
+        wapas bhai lhs;
+    }
+
+    kaam bhai evaluate(src: shabd): Calc {
+        bhai ye hai p = Parser(src: src, pos: 0, err: "", errpos: 0);
+        bhai ye hai v = p.parse(0);
+        agar bhai (p.err == "") {
+            bhai ye hai rest = p.peek();
+            agar bhai (rest != -1) {
+                p.fail("unexpected trailing input");
+            }
+        }
+        agar bhai (p.err != "") {
+            wapas bhai Calc(ok: galat, value: 0, err: p.err, errpos: p.errpos + 1);
+        }
+        wapas bhai Calc(ok: sahi, value: v, err: "", errpos: 0);
+    }
+
+    // ------------------------------------------------------------------
+    // CLI: evaluate every argument. Exit 1 if any expression is invalid.
+    // ------------------------------------------------------------------
+    agar bhai (argc() < 2) {
+        bol bhai "usage: 01_calculator <expression> [expression ...]";
+        bol bhai "examples:";
+        bol bhai "  ./01_calculator \"2 + 3 * 4\"";
+        bol bhai "  ./01_calculator \"(2 + 3) * 4\" \"2^10\" \"-3^2\"";
+        exit_bhai(2);
+    }
+
+    agar bhai (argv(1) == "--help" || argv(1) == "-h") {
+        bol bhai "Integer expression evaluator.";
+        bol bhai "operators: + - * / % ^ and parentheses";
+        bol bhai "power is right-associative; unary minus binds outside it.";
+        exit_bhai(0);
+    }
+
+    bhai ye hai bad = 0;
+    bhai ye hai i = 1;
+    jab tak bhai (i < argc()) {
+        bhai ye hai r = evaluate(argv(i));
+        agar bhai (r.ok) {
+            bol bhai argv(i), "=", r.value;
+        } warna bhai {
+            bol bhai argv(i), "=> error:", r.err, "at column", r.errpos;
+            bad = bad + 1;
+        }
+        i = i + 1;
+    }
+
+    agar bhai (bad > 0) {
+        exit_bhai(1);
+    }
+bye bhai

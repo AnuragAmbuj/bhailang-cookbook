@@ -1,0 +1,260 @@
+hi bhai
+    // 02 — Log analyzer.
+    //
+    // Reads a whitespace-delimited access log, aggregates levels and status
+    // classes, ranks paths with a hash map + parallel dynamic arrays, and can
+    // write the report to a file.
+    //
+    // Record format:
+    //   LEVEL CLIENT METHOD PATH STATUS
+    //
+    // Example:
+    //   INFO 10.0.0.1 GET /api/users 200
+
+    mangao bhai "io";
+    mangao bhai "paath";
+    mangao bhai "soochi";
+    mangao bhai "naksha";
+
+    // Return field number `want` from a single-space-delimited line.
+    kaam bhai field(line: shabd, want: i64): shabd {
+        bhai ye hai n = len(line);
+        bhai ye hai i = 0;
+        bhai ye hai f = 0;
+        bhai ye hai start = 0;
+        jab tak bhai (i <= n) {
+            agar bhai (i == n || line[i] == 32) {
+                agar bhai (f == want) {
+                    bhai ye hai r = paath.kaato(line, start, i - start);
+                    agar bhai (r.ok) {
+                        wapas bhai r.data;
+                    }
+                    wapas bhai "";
+                }
+                f = f + 1;
+                start = i + 1;
+            }
+            i = i + 1;
+        }
+        wapas bhai "";
+    }
+
+    kaam bhai to_int(s: shabd): i64 {
+        bhai ye hai v = 0;
+        bhai ye hai i = 0;
+        bhai ye hai neg = galat;
+        agar bhai (len(s) > 0 && s[0] == 45) {
+            neg = sahi;
+            i = 1;
+        }
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (c < 48 || c > 57) {
+                wapas bhai v;
+            }
+            v = v * 10 + (c - 48);
+            i = i + 1;
+        }
+        agar bhai (neg) {
+            wapas bhai 0 - v;
+        }
+        wapas bhai v;
+    }
+
+    kaam bhai append_str(b, s: shabd) {
+        bhai ye hai i = 0;
+        jab tak bhai (i < len(s)) {
+            buf_push(b, s[i]);
+            i = i + 1;
+        }
+    }
+
+    kaam bhai append_int(b, n: i64) {
+        append_str(b, "" + n);
+    }
+
+    kaam bhai append_line(b, s: shabd) {
+        append_str(b, s);
+        buf_push(b, 10);
+    }
+
+    // ------------------------------------------------------------------
+    // Options
+    // ------------------------------------------------------------------
+    agar bhai (argc() < 2) {
+        bol bhai "usage: 02_log_analyzer <logfile> [--top N] [--out report.txt]";
+        exit_bhai(2);
+    }
+
+    bhai ye hai path = argv(1);
+    bhai ye hai top_n = 5;
+    bhai ye hai out_path = "";
+    bhai ye hai ai = 2;
+
+    jab tak bhai (ai < argc()) {
+        agar bhai (argv(ai) == "--top" && ai + 1 < argc()) {
+            top_n = to_int(argv(ai + 1));
+            ai = ai + 2;
+        } nahi to bhai (argv(ai) == "--out" && ai + 1 < argc()) {
+            out_path = argv(ai + 1);
+            ai = ai + 2;
+        } warna bhai {
+            bol bhai "unknown option:", argv(ai);
+            exit_bhai(2);
+        }
+    }
+
+    bhai ye hai rd = io.padho(path);
+    agar bhai (!rd.ok) {
+        bol bhai "cannot read", path, "(err", rd.err, ")";
+        exit_bhai(1);
+    }
+
+    bhai ye hai data = rd.data;
+    bhai ye hai total = 0;
+    bhai ye hai debug = 0;
+    bhai ye hai info = 0;
+    bhai ye hai warn = 0;
+    bhai ye hai error = 0;
+    bhai ye hai other = 0;
+    bhai ye hai s2 = 0;
+    bhai ye hai s3 = 0;
+    bhai ye hai s4 = 0;
+    bhai ye hai s5 = 0;
+    bhai ye hai sother = 0;
+
+    // Parallel arrays: unique path names and their counts. The hash map maps
+    // a path to its index in those arrays, so lookups stay O(1).
+    bhai ye hai paths = soochi.shabd_soochi();
+    bhai ye hai pcounts = soochi.int_soochi();
+    bhai ye hai pindex = naksha.shabd_int_naksha();
+
+    bhai ye hai start = 0;
+    bhai ye hai pos = 0;
+    bhai ye hai n = len(data);
+
+    jab tak bhai (pos <= n) {
+        agar bhai (pos == n || data[pos] == 10) {
+            bhai ye hai end = pos;
+            agar bhai (end > start && data[end - 1] == 13) {
+                end = end - 1;
+            }
+            agar bhai (end > start) {
+                bhai ye hai sl = paath.kaato(data, start, end - start);
+                agar bhai (sl.ok) {
+                    bhai ye hai line = sl.data;
+                    total = total + 1;
+
+                    bhai ye hai level = field(line, 0);
+                    agar bhai (level == "DEBUG") {
+                        debug = debug + 1;
+                    } nahi to bhai (level == "INFO") {
+                        info = info + 1;
+                    } nahi to bhai (level == "WARN") {
+                        warn = warn + 1;
+                    } nahi to bhai (level == "ERROR") {
+                        error = error + 1;
+                    } warna bhai {
+                        other = other + 1;
+                    }
+
+                    bhai ye hai status = to_int(field(line, 4));
+                    agar bhai (status >= 200 && status < 300) {
+                        s2 = s2 + 1;
+                    } nahi to bhai (status >= 300 && status < 400) {
+                        s3 = s3 + 1;
+                    } nahi to bhai (status >= 400 && status < 500) {
+                        s4 = s4 + 1;
+                    } nahi to bhai (status >= 500 && status < 600) {
+                        s5 = s5 + 1;
+                    } warna bhai {
+                        sother = sother + 1;
+                    }
+
+                    bhai ye hai p = field(line, 3);
+                    agar bhai (len(p) > 0) {
+                        bhai ye hai hit = pindex.pao(p);
+                        agar bhai (hit.ok) {
+                            bhai ye hai at = hit.val;
+                            pcounts.rakho(at, pcounts.pao(at).val + 1);
+                        } warna bhai {
+                            bhai ye hai at = paths.lambai();
+                            paths.daalo(p);
+                            pcounts.daalo(1);
+                            pindex.rakho(p, at);
+                        }
+                    }
+                }
+            }
+            start = pos + 1;
+        }
+        pos = pos + 1;
+    }
+
+    // Selection sort paths by count, descending.
+    bhai ye hai uniq = paths.lambai();
+    bhai ye hai a = 0;
+    jab tak bhai (a < uniq) {
+        bhai ye hai best = a;
+        bhai ye hai j = a + 1;
+        jab tak bhai (j < uniq) {
+            agar bhai (pcounts.pao(j).val > pcounts.pao(best).val) {
+                best = j;
+            }
+            j = j + 1;
+        }
+        agar bhai (best != a) {
+            bhai ye hai tmp_path = paths.pao(a).val;
+            bhai ye hai tmp_count = pcounts.pao(a).val;
+            paths.rakho(a, paths.pao(best).val);
+            pcounts.rakho(a, pcounts.pao(best).val);
+            paths.rakho(best, tmp_path);
+            pcounts.rakho(best, tmp_count);
+        }
+        a = a + 1;
+    }
+
+    bhai ye hai out = buf_new(0);
+    append_line(out, "bhailang log analyzer");
+    append_str(out, "file:  "); append_line(out, path);
+    append_str(out, "lines: "); append_int(out, total);
+    append_str(out, "  bytes: "); append_int(out, n); append_line(out, "");
+    append_str(out, "levels: DEBUG="); append_int(out, debug);
+    append_str(out, " INFO="); append_int(out, info);
+    append_str(out, " WARN="); append_int(out, warn);
+    append_str(out, " ERROR="); append_int(out, error);
+    append_str(out, " OTHER="); append_int(out, other); append_line(out, "");
+    append_str(out, "status: 2xx="); append_int(out, s2);
+    append_str(out, " 3xx="); append_int(out, s3);
+    append_str(out, " 4xx="); append_int(out, s4);
+    append_str(out, " 5xx="); append_int(out, s5);
+    append_str(out, " other="); append_int(out, sother); append_line(out, "");
+
+    bhai ye hai limit = top_n;
+    agar bhai (limit <= 0 || limit > uniq) {
+        limit = uniq;
+    }
+    append_line(out, "top paths:");
+    bhai ye hai k = 0;
+    jab tak bhai (k < limit) {
+        append_str(out, "  ");
+        append_str(out, paths.pao(k).val);
+        append_str(out, "  ");
+        append_int(out, pcounts.pao(k).val);
+        append_line(out, "");
+        k = k + 1;
+    }
+
+    bhai ye hai report = buf_to_str(out);
+    bol bhai report;
+
+    agar bhai (out_path != "") {
+        bhai ye hai wr = io.likho(out_path, report);
+        agar bhai (wr.ok) {
+            bol bhai "wrote", wr.likhe, "bytes to", out_path;
+        } warna bhai {
+            bol bhai "write failed:", wr.err;
+            exit_bhai(1);
+        }
+    }
+bye bhai

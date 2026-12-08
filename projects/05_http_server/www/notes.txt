@@ -1,0 +1,7 @@
+Bhailang HTTP server notes
+==========================
+
+- Static files are read with io.padho and sent with Content-Length.
+- Every connection is handled in a forked child.
+- The parent reaps children with wait4(WNOHANG) on each accept iteration.
+- Paths containing ".." are rejected before touching the filesystem.

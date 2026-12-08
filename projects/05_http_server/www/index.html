@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bhailang HTTP Server</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <h1>Bhai, server chal raha hai.</h1>
+  <p>This page was served by a static binary compiled from <code>.bhai</code> source.</p>
+  <ul>
+    <li><a href="/health">/health</a> — JSON health check</li>
+    <li><a href="/echo?msg=namaste%20bhai">/echo?msg=...</a> — JSON echo</li>
+    <li><a href="/request">/request</a> — request summary</li>
+    <li><a href="/redirect">/redirect</a> — 302 to /health</li>
+    <li><a href="/about.html">/about.html</a> — another static file</li>
+    <li><a href="/notes.txt">/notes.txt</a> — plain text</li>
+  </ul>
+</body>
+</html>

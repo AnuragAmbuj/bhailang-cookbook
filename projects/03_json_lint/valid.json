@@ -1,0 +1,11 @@
+{
+  "language": "Bhailang",
+  "serious": true,
+  "versions": [1, 2, 3],
+  "nothing": null,
+  "nested": {
+    "escapes": "quote: \" backslash: \\ newline: \n tab: \t",
+    "unicode": "\u0928\u092e\u0938\u094d\u0924\u0947",
+    "numbers": [0, -1, 2.5, 1e3, -4.25E-2]
+  }
+}

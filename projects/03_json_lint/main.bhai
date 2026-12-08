@@ -1,0 +1,426 @@
+hi bhai
+    // 03 — JSON validator, stats collector, and minifier.
+    //
+    // A strict recursive-descent JSON parser. It does not build a tree; it
+    // walks the document once, validates every token, records structural
+    // statistics, and reports the first error with line and column.
+    //
+    //   ./03_json_lint document.json
+    //   ./03_json_lint --minify document.json
+    //   ./03_json_lint --text '{"ok": true}'
+    //
+    // Exit status: 0 valid, 1 invalid or I/O error, 2 usage error.
+
+    mangao bhai "io";
+    mangao bhai "paath";
+
+    dhancha bhai Report {
+        ok: sach;
+        err: shabd;
+        errpos: i64;
+        nodes: i64;
+        objects: i64;
+        arrays: i64;
+        strings: i64;
+        numbers: i64;
+        depth: i64;
+    }
+
+    dhancha bhai Place {
+        line: i64;
+        col: i64;
+    }
+
+    dhancha bhai Json {
+        src: shabd;
+        pos: i64;
+        depth: i64;
+        maxdepth: i64;
+        nodes: i64;
+        objects: i64;
+        arrays: i64;
+        strings: i64;
+        numbers: i64;
+        err: shabd;
+        errpos: i64;
+    }
+
+    kaam bhai hexval(c: i64): i64 {
+        agar bhai (c >= 48 && c <= 57) { wapas bhai c - 48; }
+        agar bhai (c >= 97 && c <= 102) { wapas bhai c - 87; }
+        agar bhai (c >= 65 && c <= 70) { wapas bhai c - 55; }
+        wapas bhai -1;
+    }
+
+    kaam bhai is_digit(c: i64): sach {
+        wapas bhai c >= 48 && c <= 57;
+    }
+
+    kaam bhai Json.fail(msg: shabd) {
+        agar bhai (khud.err == "") {
+            khud.err = msg;
+            khud.errpos = khud.pos;
+        }
+    }
+
+    kaam bhai Json.skip() {
+        jab tak bhai (khud.pos < len(khud.src)) {
+            bhai ye hai c = khud.src[khud.pos];
+            agar bhai (c == 32 || c == 9 || c == 10 || c == 13) {
+                khud.pos = khud.pos + 1;
+            } warna bhai {
+                wapas bhai;
+            }
+        }
+    }
+
+    kaam bhai Json.match(word: shabd): sach {
+        agar bhai (khud.pos + len(word) <= len(khud.src)) {
+            bhai ye hai r = paath.kaato(khud.src, khud.pos, len(word));
+            agar bhai (r.ok && r.data == word) {
+                khud.pos = khud.pos + len(word);
+                wapas bhai sahi;
+            }
+        }
+        wapas bhai galat;
+    }
+
+    // Consumes a JSON string starting at the opening quote. Returns its
+    // decoded value (unicode escapes are validated and represented as '?').
+    kaam bhai Json.parse_string(): shabd {
+        bhai ye hai b = buf_new(0);
+        khud.pos = khud.pos + 1;           // opening quote
+        jab tak bhai (khud.pos < len(khud.src)) {
+            bhai ye hai c = khud.src[khud.pos];
+            agar bhai (c == 34) {
+                khud.pos = khud.pos + 1;
+                wapas bhai buf_to_str(b);
+            }
+            agar bhai (c == 92) {          // backslash
+                khud.pos = khud.pos + 1;
+                agar bhai (khud.pos >= len(khud.src)) {
+                    khud.fail("unterminated escape sequence");
+                    wapas bhai "";
+                }
+                bhai ye hai e = khud.src[khud.pos];
+                agar bhai (e == 34 || e == 92 || e == 47) {
+                    buf_push(b, e);
+                } nahi to bhai (e == 98) {
+                    buf_push(b, 8);
+                } nahi to bhai (e == 102) {
+                    buf_push(b, 12);
+                } nahi to bhai (e == 110) {
+                    buf_push(b, 10);
+                } nahi to bhai (e == 114) {
+                    buf_push(b, 13);
+                } nahi to bhai (e == 116) {
+                    buf_push(b, 9);
+                } nahi to bhai (e == 117) { // \uXXXX
+                    agar bhai (khud.pos + 4 >= len(khud.src)) {
+                        khud.fail("short unicode escape");
+                        wapas bhai "";
+                    }
+                    bhai ye hai k = 1;
+                    jab tak bhai (k <= 4) {
+                        agar bhai (hexval(khud.src[khud.pos + k]) < 0) {
+                            khud.fail("invalid unicode escape");
+                            wapas bhai "";
+                        }
+                        k = k + 1;
+                    }
+                    khud.pos = khud.pos + 4;
+                    buf_push(b, 63);       // '?'
+                } warna bhai {
+                    khud.fail("invalid escape");
+                    wapas bhai "";
+                }
+                khud.pos = khud.pos + 1;
+            } warna bhai {
+                agar bhai (c < 32) {
+                    khud.fail("control character in string");
+                    wapas bhai "";
+                }
+                buf_push(b, c);
+                khud.pos = khud.pos + 1;
+            }
+        }
+        khud.fail("unterminated string");
+        wapas bhai "";
+    }
+
+    kaam bhai Json.parse_number() {
+        bhai ye hai start = khud.pos;
+        agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 45) {
+            khud.pos = khud.pos + 1;
+        }
+        agar bhai (khud.pos >= len(khud.src) || !is_digit(khud.src[khud.pos])) {
+            khud.fail("expected digit");
+            wapas bhai;
+        }
+        agar bhai (khud.src[khud.pos] == 48) {
+            khud.pos = khud.pos + 1;
+        } warna bhai {
+            jab tak bhai (khud.pos < len(khud.src) && is_digit(khud.src[khud.pos])) {
+                khud.pos = khud.pos + 1;
+            }
+        }
+        agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 46) {
+            khud.pos = khud.pos + 1;
+            agar bhai (khud.pos >= len(khud.src) || !is_digit(khud.src[khud.pos])) {
+                khud.fail("expected digit after decimal point");
+                wapas bhai;
+            }
+            jab tak bhai (khud.pos < len(khud.src) && is_digit(khud.src[khud.pos])) {
+                khud.pos = khud.pos + 1;
+            }
+        }
+        agar bhai (khud.pos < len(khud.src) && (khud.src[khud.pos] == 101 || khud.src[khud.pos] == 69)) {
+            khud.pos = khud.pos + 1;
+            agar bhai (khud.pos < len(khud.src) && (khud.src[khud.pos] == 43 || khud.src[khud.pos] == 45)) {
+                khud.pos = khud.pos + 1;
+            }
+            agar bhai (khud.pos >= len(khud.src) || !is_digit(khud.src[khud.pos])) {
+                khud.fail("expected exponent digit");
+                wapas bhai;
+            }
+            jab tak bhai (khud.pos < len(khud.src) && is_digit(khud.src[khud.pos])) {
+                khud.pos = khud.pos + 1;
+            }
+        }
+        bhai ye hai ignored = start;
+    }
+
+    // One self-recursive method parses every value, which sidesteps the
+    // declaration-before-use rule that forbids mutual recursion.
+    kaam bhai Json.parse(depth: i64) {
+        khud.skip();
+        agar bhai (khud.err != "") {
+            wapas bhai;
+        }
+        agar bhai (depth > 64) {
+            khud.fail("nesting deeper than 64");
+            wapas bhai;
+        }
+        agar bhai (depth > khud.maxdepth) {
+            khud.maxdepth = depth;
+        }
+        agar bhai (khud.pos >= len(khud.src)) {
+            khud.fail("unexpected end of input");
+            wapas bhai;
+        }
+
+        bhai ye hai c = khud.src[khud.pos];
+        khud.nodes = khud.nodes + 1;
+
+        agar bhai (c == 123) {                 // object
+            khud.objects = khud.objects + 1;
+            khud.pos = khud.pos + 1;
+            khud.skip();
+            agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 125) {
+                khud.pos = khud.pos + 1;
+                wapas bhai;
+            }
+            jab tak bhai (khud.err == "") {
+                khud.skip();
+                agar bhai (khud.pos >= len(khud.src) || khud.src[khud.pos] != 34) {
+                    khud.fail("expected string key");
+                    wapas bhai;
+                }
+                bhai ye hai ignored_key = khud.parse_string();
+                khud.strings = khud.strings + 1;
+                agar bhai (khud.err != "") {
+                    wapas bhai;
+                }
+                khud.skip();
+                agar bhai (khud.pos >= len(khud.src) || khud.src[khud.pos] != 58) {
+                    khud.fail("expected ':' after key");
+                    wapas bhai;
+                }
+                khud.pos = khud.pos + 1;
+                khud.parse(depth + 1);
+                agar bhai (khud.err != "") {
+                    wapas bhai;
+                }
+                khud.skip();
+                agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 44) {
+                    khud.pos = khud.pos + 1;
+                } nahi to bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 125) {
+                    khud.pos = khud.pos + 1;
+                    wapas bhai;
+                } warna bhai {
+                    khud.fail("expected ',' or '}'");
+                    wapas bhai;
+                }
+            }
+        } nahi to bhai (c == 91) {             // array
+            khud.arrays = khud.arrays + 1;
+            khud.pos = khud.pos + 1;
+            khud.skip();
+            agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 93) {
+                khud.pos = khud.pos + 1;
+                wapas bhai;
+            }
+            jab tak bhai (khud.err == "") {
+                khud.parse(depth + 1);
+                agar bhai (khud.err != "") {
+                    wapas bhai;
+                }
+                khud.skip();
+                agar bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 44) {
+                    khud.pos = khud.pos + 1;
+                } nahi to bhai (khud.pos < len(khud.src) && khud.src[khud.pos] == 93) {
+                    khud.pos = khud.pos + 1;
+                    wapas bhai;
+                } warna bhai {
+                    khud.fail("expected ',' or ']'");
+                    wapas bhai;
+                }
+            }
+        } nahi to bhai (c == 34) {             // string
+            bhai ye hai ignored_str = khud.parse_string();
+            khud.strings = khud.strings + 1;
+        } nahi to bhai (c == 45 || is_digit(c)) { // number
+            khud.parse_number();
+            khud.numbers = khud.numbers + 1;
+        } nahi to bhai (c == 116) {            // true
+            agar bhai (!khud.match("true")) {
+                khud.fail("invalid literal");
+            }
+        } nahi to bhai (c == 102) {            // false
+            agar bhai (!khud.match("false")) {
+                khud.fail("invalid literal");
+            }
+        } nahi to bhai (c == 110) {            // null
+            agar bhai (!khud.match("null")) {
+                khud.fail("invalid literal");
+            }
+        } warna bhai {
+            khud.fail("unexpected character");
+        }
+    }
+
+    kaam bhai lint(src: shabd): Report {
+        bhai ye hai j = Json(src: src, pos: 0, depth: 0, maxdepth: 0,
+                             nodes: 0, objects: 0, arrays: 0, strings: 0,
+                             numbers: 0, err: "", errpos: 0);
+        j.parse(0);
+        agar bhai (j.err == "") {
+            j.skip();
+            agar bhai (j.pos != len(src)) {
+                j.fail("trailing characters after top-level value");
+            }
+        }
+        wapas bhai Report(ok: j.err == "", err: j.err, errpos: j.errpos,
+                          nodes: j.nodes, objects: j.objects, arrays: j.arrays,
+                          strings: j.strings, numbers: j.numbers, depth: j.maxdepth);
+    }
+
+    kaam bhai pos_of(src: shabd, at: i64): Place {
+        bhai ye hai line = 1;
+        bhai ye hai col = 1;
+        bhai ye hai i = 0;
+        bhai ye hai stop = at;
+        agar bhai (stop > len(src)) { stop = len(src); }
+        jab tak bhai (i < stop) {
+            agar bhai (src[i] == 10) {
+                line = line + 1;
+                col = 1;
+            } warna bhai {
+                col = col + 1;
+            }
+            i = i + 1;
+        }
+        wapas bhai Place(line: line, col: col);
+    }
+
+    kaam bhai minify(s: shabd): shabd {
+        bhai ye hai b = buf_new(0);
+        bhai ye hai i = 0;
+        bhai ye hai instr = galat;
+        bhai ye hai esc = galat;
+        jab tak bhai (i < len(s)) {
+            bhai ye hai c = s[i];
+            agar bhai (instr) {
+                buf_push(b, c);
+                agar bhai (esc) {
+                    esc = galat;
+                } nahi to bhai (c == 92) {
+                    esc = sahi;
+                } nahi to bhai (c == 34) {
+                    instr = galat;
+                }
+            } warna bhai {
+                agar bhai (c == 34) {
+                    instr = sahi;
+                    buf_push(b, c);
+                } nahi to bhai (c == 32 || c == 9 || c == 10 || c == 13) {
+                    // insignificant whitespace
+                } warna bhai {
+                    buf_push(b, c);
+                }
+            }
+            i = i + 1;
+        }
+        wapas bhai buf_to_str(b);
+    }
+
+    // ------------------------------------------------------------------
+    // CLI
+    // ------------------------------------------------------------------
+    bhai ye hai input = "";
+    bhai ye hai have_text = galat;
+    bhai ye hai do_minify = galat;
+    bhai ye hai quiet = galat;
+    bhai ye hai ai = 1;
+
+    jab tak bhai (ai < argc()) {
+        agar bhai (argv(ai) == "--minify") {
+            do_minify = sahi;
+        } nahi to bhai (argv(ai) == "--quiet") {
+            quiet = sahi;
+        } nahi to bhai (argv(ai) == "--text" && ai + 1 < argc()) {
+            input = argv(ai + 1);
+            have_text = sahi;
+            ai = ai + 1;
+        } nahi to bhai (argv(ai) == "--help" || argv(ai) == "-h") {
+            bol bhai "usage: 03_json_lint [--minify] [--quiet] <file>";
+            bol bhai "      03_json_lint [--minify] --text '<json>'";
+            exit_bhai(0);
+        } warna bhai {
+            input = argv(ai);
+        }
+        ai = ai + 1;
+    }
+
+    agar bhai (input == "") {
+        bol bhai "usage: 03_json_lint [--minify] [--quiet] <file>";
+        exit_bhai(2);
+    }
+
+    bhai ye hai src = input;
+    agar bhai (!have_text) {
+        bhai ye hai rd = io.padho(input);
+        agar bhai (!rd.ok) {
+            bol bhai "cannot read", input, "(err", rd.err, ")";
+            exit_bhai(1);
+        }
+        src = rd.data;
+    }
+
+    bhai ye hai r = lint(src);
+    agar bhai (!r.ok) {
+        bhai ye hai p = pos_of(src, r.errpos);
+        agar bhai (!quiet) {
+            bol bhai "invalid at line", p.line, "column", p.col, ":", r.err;
+        }
+        exit_bhai(1);
+    }
+
+    agar bhai (do_minify) {
+        bol bhai minify(src);
+    } nahi to bhai (!quiet) {
+        bol bhai "valid: nodes=" + r.nodes + " objects=" + r.objects +
+                 " arrays=" + r.arrays + " strings=" + r.strings +
+                 " numbers=" + r.numbers + " depth=" + r.depth;
+    }
+bye bhai
