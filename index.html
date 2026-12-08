@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bhailang Cookbook — Seven Compilable Projects</title>
+  <meta name="description" content="Seven complete, compilable projects written in Serious Bhailang, built with the pure-assembly bhaic compiler. Static ELF binaries, no runtime." />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg2: #121a33;
+      --card: #172142;
+      --card2: #1d2a52;
+      --text: #e8ecf8;
+      --muted: #a7b0cc;
+      --accent: #ff9f43;
+      --accent2: #54a0ff;
+      --green: #1dd1a1;
+      --border: #2a3560;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, #1a2450 0%, var(--bg) 60%), var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+    header {
+      padding: 72px 0 40px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 13px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: clamp(36px, 6vw, 64px);
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff, #9bb3ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .tagline { font-size: 19px; color: var(--muted); max-width: 760px; margin: 0 auto 28px; }
+    .cta { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .btn {
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      transition: transform .12s ease, background .12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); text-decoration: none; }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), #ff6b6b); border-color: transparent; color: #1a1208; }
+    section { padding: 48px 0; }
+    h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); margin: 0 0 28px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .card {
+      background: linear-gradient(180deg, var(--card), var(--card2));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card .num { color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: 0.08em; }
+    .card h3 { margin: 0; font-size: 19px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .card code {
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--green);
+      background: rgba(0,0,0,0.3);
+      padding: 2px 6px;
+      border-radius: 6px;
+      align-self: flex-start;
+    }
+    .constraints { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .c { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 14px; color: var(--muted); }
+    .c strong { color: var(--text); }
+    pre {
+      background: #0a0f1f;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      color: #cfe0ff;
+    }
+    footer { padding: 40px 0 60px; color: var(--muted); font-size: 13px; text-align: center; border-top: 1px solid var(--border); margin-top: 40px; }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <span class="badge">Serious Bhailang &middot; pure x86-64 assembly compiler</span>
+    <h1>Bhailang Cookbook</h1>
+    <p class="tagline">Seven complete, compilable projects that find out what this language is actually good for: reading files, parsing input, serving HTTP, persisting state, and exchanging UDP datagrams. Every program compiles to a single static Linux ELF. No interpreter, VM, libc, or runtime.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/AnuragAmbuj/bhailang-cookbook">View on GitHub</a>
+      <a class="btn" href="#projects">Browse projects</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="projects">
+      <h2>The projects</h2>
+      <p class="sub">Increasing complexity, each a real, runnable program.</p>
+      <div class="grid">
+        <div class="card">
+          <span class="num">01</span>
+          <h3>Calculator</h3>
+          <p>Precedence-climbing parser, structs as parser state, methods, CLI args, error positions with line/column.</p>
+          <code>./build/01_calculator "(2+3)*4"</code>
+        </div>
+        <div class="card">
+          <span class="num">02</span>
+          <h3>Log analyzer</h3>
+          <p>File I/O, line scanning, hash maps with parallel arrays, sorting, report writing.</p>
+          <code>./build/02_log_analyzer sample.log --top 3</code>
+        </div>
+        <div class="card">
+          <span class="num">03</span>
+          <h3>JSON linter</h3>
+          <p>Strict JSON validation, escapes/unicode, depth limits, exact minification.</p>
+          <code>./build/03_json_lint --minify doc.json</code>
+        </div>
+        <div class="card">
+          <span class="num">04</span>
+          <h3>HTTP client</h3>
+          <p>Raw TCP, HTTP/1.1 requests, response parsing, chunked bodies, redirects, output files.</p>
+          <code>./build/04_http_client -i http://host/health</code>
+        </div>
+        <div class="card">
+          <span class="num">05</span>
+          <h3>HTTP server</h3>
+          <p>Concurrent server, routing, static files, query decoding, fork + reap. 10 concurrent clients tested.</p>
+          <code>./build/05_http_server 8080 www/</code>
+        </div>
+        <div class="card">
+          <span class="num">06</span>
+          <h3>REST todo API</h3>
+          <p>REST CRUD, JSON in/out, file-backed persistence, monotonic IDs surviving restarts.</p>
+          <code>./build/06_rest_todo 8090 todos.db</code>
+        </div>
+        <div class="card">
+          <span class="num">07</span>
+          <h3>UDP metrics</h3>
+          <p>UDP datagrams, metric aggregation, descending report, sender/collector modes.</p>
+          <code>./build/07_udp_metrics help</code>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick start</h2>
+      <p class="sub">Linux x86-64, GNU binutils, and the bhaic compiler.</p>
+      <pre>make                    # build every project into build/
+make test               # build + run 38 end-to-end checks
+BHAIC=/path/to/bhaic make</pre>
+    </section>
+
+    <section>
+      <h2>Language constraints we worked within</h2>
+      <p class="sub">Serious Bhailang is small; these shaped every project.</p>
+      <div class="constraints">
+        <div class="c"><strong>No mutual recursion.</strong> One self-recursive method handles whole grammars.</div>
+        <div class="c"><strong>No closures / globals in functions.</strong> State passed explicitly via structs.</div>
+        <div class="c"><strong>Structs are value types</strong> with a 256-byte limit; no buffers or protocols inside.</div>
+        <div class="c"><strong>Hash maps cannot be iterated.</strong> Map + parallel arrays pattern.</div>
+        <div class="c"><strong>Strings are immutable.</strong> Builders use buf_*.</div>
+        <div class="c"><strong>No TLS or DNS.</strong> Plain TCP over IPv4 only.</div>
+        <div class="c"><strong>No threads.</strong> Concurrency via fork; reaped with wait4(WNOHANG).</div>
+        <div class="c"><strong>Compiler caps:</strong> 1 MiB source, 65,536 tokens, 256 functions, 4 MiB assembly.</div>
+        <div class="c"><strong>Serial builds only.</strong> bhaic uses fixed temp filenames.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Use cases</h2>
+      <p class="sub">Where this language shines.</p>
+      <div class="grid">
+        <div class="card"><h3>Static single-binary utilities</h3><p>Log triage, config validation, migration and inspection tools, health probes.</p></div>
+        <div class="card"><h3>Network services</h3><p>HTTP services, admin APIs, probes, UDP sinks, custom line protocols.</p></div>
+        <div class="card"><h3>Data pipelines</h3><p>Read, split, aggregate, sort, write reports. No runtime needed.</p></div>
+        <div class="card"><h3>Teaching</h3><p>Pure-assembly compiler, visible value model, syscall-level programs.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    Bhailang Cookbook &middot; follows the license of the Bhailang compiler checkout it targets.
+  </footer>
+</body>
+</html>
